@@ -15,7 +15,7 @@ app = Flask(__name__)
 PLATFORMS = {
     "facebook":  {"name": "فيسبوك",   "color": "#1877f2", "bg": "#f0f2f5"},
     "instagram": {"name": "إنستغرام", "color": "#e1306c", "bg": "#fafafa"},
-    "snapchat":  {"name": "سناب شات", "color": "#fffc00", "bg": "#fffc00", "text_color":"#000"},
+    "snapchat":  {"name": "سناب شات", "color": "#fffc00", "bg": "#fffc00"},
     "telegram":  {"name": "تيليجرام", "color": "#0088cc", "bg": "#f5f5f5"},
     "tiktok":    {"name": "تيك توك",  "color": "#000000", "bg": "#ffffff"},
     "twitter":   {"name": "تويتر",    "color": "#1da1f2", "bg": "#f5f8fa"},
@@ -40,27 +40,36 @@ def start(m):
         "🎭 <b>بوت الروابط المزحة</b>\n\nاختر المنصة من الأزرار تحت 👇\nبعدها اكتب اسم الشخص اللي بتمزح معه.",
         parse_mode="HTML", reply_markup=kb)
 
-platform_map = {info["name"]: key for key, info in PLATFORMS.items()}
-
-@bot.message_handler(func=lambda m: m.text in platform_map)
+# هنا السر: دالة تبحث عن المنصة اللي اخترتها
+@bot.message_handler(func=lambda m: any(p["name"] in m.text for p in PLATFORMS.values()))
 def choose_platform(m):
-    page = platform_map[m.text]
-    msg = bot.send_message(m.chat.id, f"✅ اخترت: <b>{PLATFORMS[page]['name']}</b>\n\n✏️ اكتب الآن <b>اسم الشخص</b>:", parse_mode="HTML")
-    bot.register_next_step_handler(msg, ask_victim, page)
+    # نبحث عن اسم المنصة في الأزرار
+    page = next((k for k, v in PLATFORMS.items() if v["name"] in m.text), None)
+    if page:
+        msg = bot.send_message(m.chat.id, f"✅ اخترت: <b>{PLATFORMS[page]['name']}</b>\n\n✏️ اكتب الآن <b>اسم الشخص</b>:", parse_mode="HTML")
+        bot.register_next_step_handler(msg, ask_victim, page)
+    else:
+        bot.send_message(m.chat.id, "⚠️ اختر المنصة من الأزرار.")
 
 def ask_victim(m, page):
+    # هذي الدالة هي اللي تولد الرابط وترسله
     victim = m.text.strip()
     if len(victim) > 50:
         bot.send_message(m.chat.id, "⚠️ الاسم طويل جداً")
         return
+    
     token = encode_payload(page, victim, m.chat.id)
     
-    # هذا السطر يجيب رابط Render تلقائياً
-    base_url = request.host_url.rstrip('/') 
-    web_url = os.environ.get("RENDER_EXTERNAL_URL", base_url)
+    # جلب رابط Render
+    base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
+    link = f"{base_url}/p/{page}?t={token}"
     
-    link = f"{web_url}/p/{page}?t={token}"
-    text = (f"🎭 <b>تم توليد الرابط!</b>\n\n👤 الضحية: <b>{victim}</b>\n📱 المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{link}</code>\n\n📋 <b>انسخ الرابط وأرسله لصديقك</b>")
+    text = (f"🎭 <b>تم توليد الرابط!</b>\n\n"
+            f"👤 الضحية: <b>{victim}</b>\n"
+            f"📱 المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n"
+            f"🔗 <code>{link}</code>\n\n"
+            f"📋 <b>انسخ الرابط وأرسله لصديقك</b>")
+    
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=link))
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
