@@ -41,10 +41,26 @@ def shorten_url(url):
 
 @bot.message_handler(commands=["start"])
 def start(m):
+    # رابط الصورة الترحيبية (تقدر تغيره بصورة ثانية)
+    PHOTO_URL = "https://i.ibb.co/6PZ5xZ7/social-media-logos.jpg"
+    
+    caption = (
+        "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\n"
+        "أنشئ روابط مزورة للمزح مع أصدقائك 😂\n"
+        "اختر المنصة من الأزرار بالأسفل 👇"
+    )
+    
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     for key, info in PLATFORMS.items():
         kb.add(KeyboardButton(key.capitalize()))
-    bot.send_message(m.chat.id, "🎭 <b>اختر المنصة لتوليد الرابط:</b>", parse_mode="HTML", reply_markup=kb)
+        
+    bot.send_photo(
+        m.chat.id, 
+        photo=PHOTO_URL, 
+        caption=caption, 
+        parse_mode="HTML", 
+        reply_markup=kb
+    )
 
 @bot.message_handler(func=lambda m: m.text.lower() in PLATFORMS)
 def choose_platform(m):
