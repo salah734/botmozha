@@ -7,7 +7,7 @@ logging.basicConfig(level=logging.INFO)
 
 # ⚠️⚠️⚠️ عدّل هذي القيمتين ⚠️⚠️⚠️
 BOT_TOKEN = "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY"
-WEB_URL   = "ضع_رابط_ريندر_هنا"
+WEB_URL   = "https://trollbot-bot.onrender.com"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
