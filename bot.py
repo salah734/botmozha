@@ -41,8 +41,8 @@ def shorten_url(url):
 
 @bot.message_handler(commands=["start"])
 def start(m):
-    # هنا حطينا رابط الصورة اللي أنت أرسلتها
-    PHOTO_URL = "https://i.ibb.co/6PZ5xZ7/social-media-logos.jpg"
+    # رابط الصورة اللي أنت رفعتها
+    PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     
     caption = (
         "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\n"
