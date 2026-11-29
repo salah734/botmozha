@@ -41,8 +41,8 @@ def shorten_url(url):
 
 @bot.message_handler(commands=["start"])
 def start(m):
-    # رابط صورة مضمون 100% (لن يطلع خطأ 400 أبداً)
-    PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b6/Image_created_with_a_mobile_phone.png/800px-Image_created_with_a_mobile_phone.png"
+    # هنا حطينا رابط الصورة اللي أنت أرسلتها
+    PHOTO_URL = "https://i.ibb.co/6PZ5xZ7/social-media-logos.jpg"
     
     caption = (
         "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\n"
@@ -55,9 +55,10 @@ def start(m):
         kb.add(KeyboardButton(key.capitalize()))
         
     try:
+        # إرسال الصورة مع النص
         bot.send_photo(m.chat.id, photo=PHOTO_URL, caption=caption, parse_mode="HTML", reply_markup=kb)
     except Exception as e:
-        # إذا فشلت الصورة لأي سبب، يرسل النص عادي بدون ما يتعطل البوت
+        # في حال فشل الصورة، يرسل النص فقط عشان ما يتعطل البوت
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
 @bot.message_handler(func=lambda m: m.text.lower() in PLATFORMS)
