@@ -398,7 +398,7 @@ def send_admin_panel(chat_id):
 
 
 # ================= لوحة التحكم =================
-@bot.message_handler(func=lambda m: bool(m.text) and m.text in ["لوحة التحكم", "التحكم"] and m.chat.id == YOUR_ID)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم"] and m.from_user and m.from_user.id == YOUR_ID)
 def control_panel(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
     text = "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت من الأزرار بالأسفل 👇"
@@ -413,7 +413,7 @@ def control_panel(m):
     send_admin_panel(m.chat.id)
 
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text == "📊 الإحصائيات" and m.chat.id == YOUR_ID)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
 def show_stats(m):
     users = load_users()
     count = len(users)
@@ -421,21 +421,21 @@ def show_stats(m):
     bot.send_message(m.chat.id, text, parse_mode="HTML")
 
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text == "🔒 قفل البوت" and m.chat.id == YOUR_ID)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🔒 قفل البوت" and m.from_user and m.from_user.id == YOUR_ID)
 def lock_bot(m):
     global BOT_MODE
     BOT_MODE = "locked"
     bot.send_message(m.chat.id, "🔒 تم قفل البوت. الآن لا يمكن لأحد استخدامه غيرك.")
 
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text == "🚧 وضع الصيانة" and m.chat.id == YOUR_ID)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🚧 وضع الصيانة" and m.from_user and m.from_user.id == YOUR_ID)
 def maintenance_bot(m):
     global BOT_MODE
     BOT_MODE = "maintenance"
     bot.send_message(m.chat.id, "🚧 تم تفعيل وضع الصيانة. الآن البوت يظهر للجميع كأنه في صيانة.")
 
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text == "🔓 فتح البوت" and m.chat.id == YOUR_ID)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🔓 فتح البوت" and m.from_user and m.from_user.id == YOUR_ID)
 def unlock_bot(m):
     global BOT_MODE
     BOT_MODE = "open"
@@ -450,7 +450,7 @@ def callback_admin_actions(call):
         return
 
     chat_id = call.message.chat.id
-    cfg, platforms, indexes, all_items = get_runtime_data()
+    cfg, platforms, indexes, _ = get_runtime_data()
     data = call.data
 
     if data == "adm_back":
@@ -939,7 +939,7 @@ def handle_pending_text_edits(m):
         return
 
 
-@bot.message_handler(func=lambda m: bool(m.text) and any(info["name"] in m.text for info in get_runtime_data()[3].values()))
+@bot.message_handler(func=lambda m: bool(m.text))
 def choose_platform(m):
     if m.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
