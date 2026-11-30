@@ -16,7 +16,25 @@ bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
 BOT_MODE = "open"
-USERS_DB = {}  # قاعدة البيانات في الذاكرة (ما تنحفظ في الجوال)
+USERS_FILE = "users.json"
+
+# دالة لقراءة المستخدمين من الملف
+def load_users():
+    if os.path.exists(USERS_FILE):
+        try:
+            with open(USERS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except:
+            return {}
+    return {}
+
+# دالة لحفظ المستخدمين في الملف
+def save_users(users):
+    try:
+        with open(USERS_FILE, "w", encoding="utf-8") as f:
+            json.dump(users, f, ensure_ascii=False, indent=4)
+    except Exception as e:
+        print(f"Error saving users: {e}")
 
 PLATFORMS = {
     "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "real_url": "https://m.facebook.com"},
@@ -51,7 +69,6 @@ def shorten_url(url):
     return url
 
 # ================= لوحة التحكم والأزرار =================
-# السر هنا: يشتغل بكلمة "لوحة التحكم" أو "التحكم"
 @bot.message_handler(func=lambda m: m.text in ["لوحة التحكم", "التحكم"] and m.chat.id == YOUR_ID)
 def control_panel(m):
     text = "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت من الأزرار بالأسفل 👇"
@@ -62,7 +79,8 @@ def control_panel(m):
 
 @bot.message_handler(func=lambda m: m.text == "📊 الإحصائيات" and m.chat.id == YOUR_ID)
 def show_stats(m):
-    count = len(USERS_DB)
+    users = load_users()
+    count = len(users)
     text = f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد الأشخاص الذين دخلوا البوت: <b>{count}</b>"
     bot.send_message(m.chat.id, text, parse_mode="HTML")
 
@@ -98,24 +116,28 @@ def start(m):
             bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة حالياً. يرجى المحاولة لاحقاً.")
             return
 
-    # قسم الإشعارات والإحصائيات
+    # --- قسم الإشعارات الذكي (اللي يمنع التكرار) ---
+    users = load_users()
     user_id_str = str(m.chat.id)
 
-    if user_id_str not in USERS_DB and m.chat.id != YOUR_ID:
-        USERS_DB[user_id_str] = {
+    # إذا كان المستخدم جديد (إيديه مو موجود في الملف)
+    if user_id_str not in users and m.chat.id != YOUR_ID:
+        users[user_id_str] = {
             "name": m.from_user.first_name,
             "username": f"@{m.from_user.username}" if m.from_user.username else "لا يوجد",
             "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
+        save_users(users)
         
         notify_msg = (
             f"🔔 <b>دخل شخص جديد للبوت!</b>\n\n"
             f"👤 الاسم: <b>{m.from_user.first_name}</b>\n"
             f"🆔 الإيدي: <code>{m.chat.id}</code>\n"
-            f"🔗 اليوزر: {USERS_DB[user_id_str]['username']}"
+            f"🔗 اليوزر: {users[user_id_str]['username']}"
         )
         try: bot.send_message(YOUR_ID, notify_msg, parse_mode="HTML")
         except: pass
+    # ---------------------------------------------
 
     PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     caption = "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\nأنشئ روابط مزورة للمزح مع أصدقائك 😂\nاختر المنصة من الأزرار بالأسفل 👇"
