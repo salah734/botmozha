@@ -14,6 +14,8 @@ from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMar
 # ================= الإعدادات =================
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY").strip()
 YOUR_ID = 1299049275
+DEV_USERNAME = "salahhakers"
+DEV_URL = f"https://t.me/{DEV_USERNAME}"
 IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True
 SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b.jpg"
@@ -24,6 +26,10 @@ MAIN_ADMIN_BTN = "⚙️ لوحة التحكم"
 SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
+
+SUB_BTN_WELCOME = "💎 لشراء تفعيل النسخة المدفوعة أرسل كلمة إشتراك 💎"
+SUB_BTN_LOCKED = "💎 الاشتراك واضغط هنا أو اكتب كلمة اشتراك 💎"
+SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع"}
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -122,13 +128,13 @@ GAME_PACKAGES = {
 
 DEFAULT_WELCOME_PHOTO = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
 DEFAULT_WELCOME_CAPTION = (
-    "💀 <b>[ 𝗦𝗬𝗦𝗧𝗘𝗠 // 𝗚𝗛𝗢𝗦𝗧 𝗟𝗜𝗡𝗞 ]</b> 💀\n"
-    "⚡ <code>[STATUS: ONLINE]</code> • <code>[CIPHER_NODE: 0x7A9F]</code> • <code>[TUNNEL: LOCKED]</code>\n\n"
-    "🕶️ <b>منظومة الروابط المزوّرة والصفحات المضلِّلة</b>\n"
-    "🕸️ إنشاء واجهات دخول مزيّفة للمنصات والإندكسات بدقة متناهية، مع توجيه المدخلات عبر مسار مشفّر مباشرة إلى وجهتك المحددة.\n\n"
-    "📡 <code>0x52 0x45 0x41 0x44 0x59 ➔ 0x45 0x58 0x45 0x43</code>\n"
-    "🧬 هذا يوزري للتواصل المباشر: @salahhakers\n"
-    "🛡️ اختر القسم المناسب من لوحة الأوامر بالأسفل لبدء العمل 👇"
+    "🎭 <b>[ ANONYMOUS // GHOST NETWORK ]</b> 🎭\n"
+    "♠ <code>[PROXY: ACTIVE]</code> • <code>[ENCRYPT: ON]</code>\n\n"
+    "🔰 <b>نحن لا ننسى ولا نغفر.. مرحباً بك في العقدة المظلمة</b>\n"
+    "☢️ توليد صفحات دخول وإندكسات بدقة عالية، تمرير البيانات عبر مسارات مشفّرة، واختصار الروابط بسرعة فائقة.\n\n"
+    "☣️ 📵 <i>\"We are Anonymous. We are Legion. Expect us.\"</i>\n"
+    "⚠️ 🔔 تنبيه: استخدم الأدوات بمسؤولية وتأكد من المسارات قبل النشر.\n\n"
+    "♠ اختر وجهتك من الأزرار بالأسفل وابدأ التنفيذ 👇"
 )
 
 def build_default_config():
@@ -190,6 +196,37 @@ def get_runtime_data():
     indexes = cfg["indexes"]
     all_items = {**platforms, **indexes}
     return cfg, platforms, indexes, all_items
+
+# ================= الاشتراك والمطور =================
+def build_welcome_inline_keyboard():
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        InlineKeyboardButton(f"👨‍💻 تيليجرام المطور @{DEV_USERNAME} ⚡", url=DEV_URL),
+        InlineKeyboardButton(SUB_BTN_WELCOME, url=DEV_URL)
+    )
+    return kb
+
+def build_locked_inline_keyboard():
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, url=DEV_URL))
+    return kb
+
+def is_subscription_word(text):
+    if not text:
+        return False
+    cleaned = text.strip().replace("ـ", "")
+    return cleaned in SUB_WORDS or "اشتراك" in cleaned or "إشتراك" in cleaned
+
+def send_subscription_reply(chat_id):
+    text = (
+        "💎 <b>[ الاشتراك وتفعيل النسخة المدفوعة ]</b> 💎\n\n"
+        "♠ لتفعيل النسخة المدفوعة أو الاستفسار عن الاشتراك، تواصل مع حسابي مباشرة عبر الرابط بالأسفل:\n"
+        f"🔗 {DEV_URL}\n"
+        f"👤 اليوزر: @{DEV_USERNAME}"
+    )
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(InlineKeyboardButton(f"💎 دخول إلى حساب @{DEV_USERNAME} ♠", url=DEV_URL))
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
 
 # ================= الإشعار الجماعي والعداد =================
 def get_recipient_ids():
@@ -355,7 +392,6 @@ def decode_payload(t):
         return None
 
 def shorten_url(url):
-    # محاولة سريعة عبر is.gd
     try:
         res = requests.get("https://is.gd/create.php", params={"format": "simple", "url": url}, timeout=3)
         if res.status_code == 200 and res.text.strip().startswith("http"):
@@ -363,7 +399,6 @@ def shorten_url(url):
     except Exception:
         pass
 
-    # بديل سريع عبر TinyURL
     try:
         res = requests.get("https://tinyurl.com/api-create.php", params={"url": url}, timeout=3)
         if res.status_code == 200 and res.text.strip().startswith("http"):
@@ -447,14 +482,20 @@ def send_admin_panel(chat_id):
 def check_user_access(m, is_callback=False):
     if m.chat.id == YOUR_ID or BOT_MODE == "open":
         return True
-    msg = "⛔ عذراً، البوت مغلق حالياً لأمر طارئ." if BOT_MODE == "locked" else "🚧 عذراً، البوت في وضع الصيانة."
+    msg = (
+        "⚠️ <b>عذراً، البوت مغلق حالياً لأمر طارئ.</b>\n"
+        "💎 يمكنك طلب الاشتراك عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>."
+        if BOT_MODE == "locked" else
+        "🚧 <b>عذراً، البوت في وضع الصيانة حالياً.</b>\n"
+        "💎 يمكنك طلب الاشتراك عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>."
+    )
     if is_callback:
         try:
-            bot.answer_callback_query(m.id, msg)
+            bot.answer_callback_query(m.id, "⛔ البوت غير متاح حالياً. أرسل كلمة اشتراك.")
         except Exception:
             pass
     else:
-        bot.send_message(m.chat.id, msg)
+        bot.send_message(m.chat.id, msg, parse_mode="HTML", reply_markup=build_locked_inline_keyboard())
     return False
 
 # ================= لوحة التحكم =================
@@ -663,9 +704,30 @@ def start(m):
 
     cfg, _, _, _ = get_runtime_data()
     try:
-        bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
+        bot.send_photo(
+            m.chat.id,
+            photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO),
+            caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION),
+            parse_mode="HTML",
+            reply_markup=build_welcome_inline_keyboard()
+        )
     except Exception:
-        bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
+        bot.send_message(
+            m.chat.id,
+            cfg.get("caption", DEFAULT_WELCOME_CAPTION),
+            parse_mode="HTML",
+            reply_markup=build_welcome_inline_keyboard()
+        )
+    bot.send_message(
+        m.chat.id,
+        "♠ <b>القائمة الرئيسية</b> 👇",
+        parse_mode="HTML",
+        reply_markup=build_main_reply_keyboard(m.chat.id)
+    )
+
+@bot.message_handler(func=lambda m: bool(m.text) and is_subscription_word(m.text))
+def handle_subscription_message(m):
+    send_subscription_reply(m.chat.id)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
 def back_to_main_menu(m):
