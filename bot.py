@@ -27,21 +27,18 @@ MAIN_POST_MAKER_BTN = "📝 منشئ المنشورات"
 MAIN_ADMIN_BTN = "⚙️ لوحة التحكم"
 SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
-BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
+BACK_MAIN_BTN = "⬅️ رجوع"
 
 POST_NEW_BTN = "➕ إنشاء منشور جديد"
 POST_SAVED_BTN = "📂 منشوراتي المحفوظة"
 POST_SKIP_BTN = "⏭️ تخطي هذه الخطوة"
 POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
 
-SUB_BTN_LOCKED = "💎 الاشتراك واضغط هنا أو اكتب كلمة اشتراك 💎"
-SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع"}
-
-MAIN_NOTICE_MESSAGE = (
-    "⚠️ <b>رسالة تنبيهية</b> ⚠️\n\n"
-    f"♠ تيليجرام المطور: {DEV_URL} (@{DEV_USERNAME})\n"
-    "💎 لشراء تفعيل النسخة المدفوعة أرسل كلمة <code>إشتراك</code> أو <code>اشتراك</code> ليظهر لك رابط الحساب تلقائياً."
-)
+WELCOME_BTN_DEV = "👨🏻‍🔧 مراسلة المطور"
+WELCOME_BTN_VIP = "🔱 اشتراك نسخة مدفوعة VIP 🔱"
+WELCOME_BTN_SUB_REQ = "💎 طلب تفعيل النسخة المدفوعة 💎"
+SUB_BTN_LOCKED = "🔱 اشتراك نسخة مدفوعة VIP 🔱"
+SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع", "vip", "VIP"}
 
 POST_CHANNELS = {
     "facebook": "📘 فيسبوك",
@@ -57,6 +54,7 @@ bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
 USERS_FILE = "users.json"
+VIP_USERS_FILE = "vip_users.json"
 INDEX_LOGOS_FILE = "index_logos.json"
 BOT_CONFIG_FILE = "bot_config.json"
 SAVED_POSTS_FILE = "saved_posts.json"
@@ -91,6 +89,115 @@ def load_users():
 
 def save_users(users):
     save_json_dict(USERS_FILE, users)
+
+def record_user_activity(m):
+    if not m or not m.chat:
+        return
+    chat_id = m.chat.id
+    if chat_id == YOUR_ID:
+        return
+    users = load_users()
+    uid_str = str(chat_id)
+    uname = f"@{m.from_user.username.lstrip('@')}" if (m.from_user and m.from_user.username) else "لا يوجد"
+    fname = (m.from_user.first_name if m.from_user and m.from_user.first_name else "مستخدم")
+    if uid_str not in users:
+        users[uid_str] = {
+            "name": fname,
+            "username": uname,
+            "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        save_users(users)
+        try:
+            bot.send_message(
+                YOUR_ID,
+                f"🔔 <b>دخل شخص جديد!</b>\n👤 {fname}\n🆔 <code>{chat_id}</code>\n🔗 {uname}",
+                parse_mode="HTML"
+            )
+        except Exception:
+            pass
+    else:
+        if uname != "لا يوجد" and users[uid_str].get("username") != uname:
+            users[uid_str]["username"] = uname
+            users[uid_str]["name"] = fname
+            save_users(users)
+
+# ================= نظام صلاحيات النسخة المدفوعة (VIP) =================
+def load_vip_data():
+    data = load_json_dict(VIP_USERS_FILE)
+    if not isinstance(data.get("ids"), dict):
+        data["ids"] = {}
+    if not isinstance(data.get("usernames"), dict):
+        data["usernames"] = {}
+    return data
+
+def save_vip_data(data):
+    save_json_dict(VIP_USERS_FILE, data)
+
+def resolve_target_user(identifier):
+    cleaned = (identifier or "").strip()
+    if not cleaned:
+        return None, None
+    users = load_users()
+    if cleaned.lstrip("-").isdigit():
+        uid_int = int(cleaned)
+        u_info = users.get(str(uid_int), {})
+        return uid_int, u_info.get("username") if u_info.get("username") != "لا يوجد" else None
+    uname_clean = cleaned.lstrip("@").lower()
+    for uid_str, info in users.items():
+        stored_u = (info.get("username") or "").lstrip("@").lower()
+        if stored_u and stored_u == uname_clean:
+            try:
+                return int(uid_str), f"@{uname_clean}"
+            except ValueError:
+                pass
+    return None, f"@{uname_clean}"
+
+def grant_vip_access(identifier):
+    uid_int, uname = resolve_target_user(identifier)
+    vip = load_vip_data()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    if uid_int is not None:
+        vip["ids"][str(uid_int)] = {"username": uname or "لا يوجد", "granted_at": now_str}
+    if uname:
+        vip["usernames"][uname.lstrip("@").lower()] = {"user_id": uid_int, "granted_at": now_str}
+    save_vip_data(vip)
+    return uid_int, uname
+
+def revoke_vip_access(identifier):
+    uid_int, uname = resolve_target_user(identifier)
+    vip = load_vip_data()
+    removed = False
+    if uid_int is not None and str(uid_int) in vip["ids"]:
+        vip["ids"].pop(str(uid_int), None)
+        removed = True
+    if uname and uname.lstrip("@").lower() in vip["usernames"]:
+        vip["usernames"].pop(uname.lstrip("@").lower(), None)
+        removed = True
+    save_vip_data(vip)
+    return removed, uid_int, uname
+
+def is_vip_user(user_id, username=None):
+    if user_id == YOUR_ID:
+        return True
+    vip = load_vip_data()
+    if str(user_id) in vip.get("ids", {}):
+        return True
+    if username:
+        if username.lstrip("@").lower() in vip.get("usernames", {}):
+            return True
+    return False
+
+def list_vip_members():
+    vip = load_vip_data()
+    lines = []
+    for uid_str, info in vip.get("ids", {}).items():
+        uname = info.get("username", "لا يوجد")
+        lines.append(f"• 🆔 <code>{uid_str}</code> | 🔗 {uname}")
+    for uname_key, info in vip.get("usernames", {}).items():
+        uid_val = info.get("user_id")
+        if uid_val is None or str(uid_val) not in vip.get("ids", {}):
+            lines.append(f"• 🔗 @{uname_key} | 🆔 غير محدد بعد")
+    return lines
 
 def load_custom_logos():
     return load_json_dict(INDEX_LOGOS_FILE)
@@ -203,13 +310,13 @@ GAME_PACKAGES = {
 
 DEFAULT_WELCOME_PHOTO = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
 DEFAULT_WELCOME_CAPTION = (
-    "🎭 <b>[ ANONYMOUS // GHOST NETWORK ]</b> 🎭\n"
-    "♠ <code>[PROXY: ACTIVE]</code> • <code>[ENCRYPT: ON]</code>\n\n"
-    "🔰 <b>نحن لا ننسى ولا نغفر.. مرحباً بك في العقدة المظلمة</b>\n"
-    "☢️ توليد صفحات دخول وإندكسات بدقة عالية، تمرير البيانات عبر مسارات مشفّرة، واختصار الروابط بسرعة فائقة.\n\n"
-    "☣️ 📵 <i>\"We are Anonymous. We are Legion. Expect us.\"</i>\n"
-    "⚠️ 🔔 تنبيه: استخدم الأدوات بمسؤولية وتأكد من المسارات قبل النشر.\n\n"
-    "♠ اختر وجهتك من الأزرار بالأسفل وابدأ التنفيذ 👇"
+    "<b>🎭 [ ANONYMOUS // GHOST NETWORK ] 🎭</b>\n"
+    "<b>♠ [PROXY: ACTIVE] • [ENCRYPT: ON]</b>\n\n"
+    "<b>🔰 نحن لا ننسى ولا نغفر.. مرحباً بك في العقدة المظلمة</b>\n"
+    "<b>☢️ توليد صفحات دخول وإندكسات بدقة عالية، تمرير البيانات عبر مسارات مشفّرة، واختصار الروابط بسرعة فائقة.</b>\n\n"
+    "<b>☣️ 📵 \"We are Anonymous. We are Legion. Expect us.\"</b>\n"
+    "<b>⚠️ 🔔 تنبيه: استخدم الأدوات بمسؤولية وتأكد من المسارات قبل النشر.</b>\n\n"
+    "<b>♠ اختر وجهتك من الأزرار بالأسفل وابدأ التنفيذ 👇</b>"
 )
 
 def build_default_config():
@@ -272,32 +379,52 @@ def get_runtime_data():
     all_items = {**platforms, **indexes}
     return cfg, platforms, indexes, all_items
 
-# ================= الاشتراك والتنبيهات =================
+# ================= أزرار الترحيب والاشتراك =================
+def build_welcome_inline_keyboard():
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL),
+        InlineKeyboardButton(WELCOME_BTN_VIP, callback_data="vip_info_btn"),
+        InlineKeyboardButton(WELCOME_BTN_SUB_REQ, callback_data="vip_request_sub")
+    )
+    return kb
+
 def build_locked_inline_keyboard():
     kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, url=DEV_URL))
+    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, callback_data="vip_request_sub"))
     return kb
 
 def is_subscription_word(text):
     if not text:
         return False
-    cleaned = text.strip().replace("ـ", "")
-    return cleaned in SUB_WORDS or "اشتراك" in cleaned or "إشتراك" in cleaned
+    cleaned = text.strip().replace("ـ", "").lower()
+    return cleaned in {w.lower() for w in SUB_WORDS} or "اشتراك" in cleaned or "إشتراك" in cleaned
 
 def send_subscription_reply(chat_id):
     text = (
-        "💎 <b>[ الاشتراك وتفعيل النسخة المدفوعة ]</b> 💎\n\n"
-        "♠ لتفعيل النسخة المدفوعة أو الاستفسار عن الاشتراك، تواصل مع حسابي مباشرة عبر الرابط بالأسفل:\n"
-        f"🔗 {DEV_URL}\n"
-        f"👤 اليوزر: @{DEV_USERNAME}"
+        "<b>🔱 [ الاشتراك وتفعيل النسخة المدفوعة VIP ] 🔱</b>\n\n"
+        "<b>♠ للحصول على النسخة المدفوعة وتفعيل الصلاحيات لحسابك، تواصل مباشرة مع المطور:</b>\n"
+        f"<b>🔗 {DEV_URL}</b>\n"
+        f"<b>👤 @{DEV_USERNAME}</b>"
     )
     kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(f"💎 دخول إلى حساب @{DEV_USERNAME} ♠", url=DEV_URL))
+    kb.add(InlineKeyboardButton(f"{WELCOME_BTN_DEV} (@{DEV_USERNAME})", url=DEV_URL))
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
 
-def send_main_menu_with_notice(chat_id, heading="🏠 <b>القائمة الرئيسية</b>"):
-    bot.send_message(chat_id, heading, parse_mode="HTML", reply_markup=build_main_reply_keyboard(chat_id))
-    bot.send_message(chat_id, MAIN_NOTICE_MESSAGE, parse_mode="HTML")
+@bot.callback_query_handler(func=lambda call: call.data in {"vip_info_btn", "vip_request_sub"})
+def callback_welcome_vip_buttons(call):
+    if call.data == "vip_info_btn":
+        bot.answer_callback_query(call.id, "🔱 النسخة المدفوعة VIP — تواصل مع المطور للتفعيل")
+        bot.send_message(
+            call.message.chat.id,
+            "<b>🔱 [ قسم النسخة المدفوعة VIP ] 🔱</b>\n\n"
+            "<b>♠ زر النسخة المدفوعة جاهز؛ تواصل مع المطور لتفعيل الصلاحيات أو أرسل كلمة <code>اشتراك</code>.</b>",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
+        )
+        return
+    bot.answer_callback_query(call.id, "💎 تم إرسال بيانات الاشتراك")
+    send_subscription_reply(call.message.chat.id)
 
 # ================= الإشعار الجماعي والعداد =================
 def get_recipient_ids():
@@ -656,6 +783,7 @@ def build_admin_inline_keyboard(cfg):
     toggle_label = "👁️ إخفاء زر صورة الإندكس" if cfg.get("show_index_logo_button", True) else "👁️ إظهار زر صورة الإندكس"
     kb = InlineKeyboardMarkup(row_width=2)
     kb.add(
+        InlineKeyboardButton("🔱 صلاحيات VIP (آيدي/يوزر)", callback_data="adm_vip_menu"),
         InlineKeyboardButton("🖼️ تغيير صورة الترحيب", callback_data="adm_set_welcome_photo"),
         InlineKeyboardButton("✍️ تغيير نص الترحيب", callback_data="adm_set_welcome_text"),
         InlineKeyboardButton("🎮 تعديل الإندكسات", callback_data="adm_menu_indexes"),
@@ -668,18 +796,23 @@ def build_admin_inline_keyboard(cfg):
 def send_admin_panel(chat_id):
     cfg, _, _, _ = get_runtime_data()
     btn_status = "ظاهر ✅" if cfg.get("show_index_logo_button", True) else "مخفي 🙈"
-    text = f"⚙️ <b>لوحة التحكم</b>\n\n• زر تغيير صورة الإندكس: <b>{btn_status}</b>"
+    vip_count = len(list_vip_members())
+    text = (
+        f"⚙️ <b>لوحة التحكم</b>\n\n"
+        f"• زر تغيير صورة الإندكس: <b>{btn_status}</b>\n"
+        f"• المشتركون في النسخة المدفوعة VIP: <b>{vip_count}</b>"
+    )
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
 
 def check_user_access(m, is_callback=False):
     if m.chat.id == YOUR_ID or BOT_MODE == "open":
         return True
     msg = (
-        "⚠️ <b>عذراً، البوت مغلق حالياً لأمر طارئ.</b>\n"
-        "💎 يمكنك طلب الاشتراك عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>."
+        "<b>⚠️ عذراً، البوت مغلق حالياً لأمر طارئ.</b>\n"
+        "<b>🔱 يمكنك طلب اشتراك النسخة المدفوعة عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>"
         if BOT_MODE == "locked" else
-        "🚧 <b>عذراً، البوت في وضع الصيانة حالياً.</b>\n"
-        "💎 يمكنك طلب الاشتراك عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>."
+        "<b>🚧 عذراً، البوت في وضع الصيانة حالياً.</b>\n"
+        "<b>🔱 يمكنك طلب اشتراك النسخة المدفوعة عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>"
     )
     if is_callback:
         try:
@@ -831,7 +964,12 @@ def control_panel(m):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
 def show_stats(m):
     count = len(get_recipient_ids())
-    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{count}</b>", parse_mode="HTML")
+    vip_count = len(list_vip_members())
+    bot.send_message(
+        m.chat.id,
+        f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{count}</b>\n🔱 مشتركو النسخة المدفوعة VIP: <b>{vip_count}</b>",
+        parse_mode="HTML"
+    )
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📢 إشعار جماعي" and m.from_user and m.from_user.id == YOUR_ID)
 def prompt_custom_broadcast(m):
@@ -883,6 +1021,51 @@ def callback_admin_actions(call):
         PENDING_ADMIN_EDIT.pop(chat_id, None)
         bot.answer_callback_query(call.id, "↩️ العودة")
         bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="⚙️ <b>لوحة التحكم</b>\n\nاختر القسم لتعديله 👇", parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
+        return
+
+    if data == "adm_vip_menu":
+        bot.answer_callback_query(call.id, "🔱 إدارة VIP")
+        kb = InlineKeyboardMarkup(row_width=1)
+        kb.add(
+            InlineKeyboardButton("➕ فتح صلاحيات VIP (بالآيدي أو اليوزر)", callback_data="adm_vip_grant"),
+            InlineKeyboardButton("➖ سحب صلاحيات VIP (بالآيدي أو اليوزر)", callback_data="adm_vip_revoke"),
+            InlineKeyboardButton("📋 عرض قائمة المشتركين VIP", callback_data="adm_vip_list"),
+            InlineKeyboardButton("↩️ رجوع", callback_data="adm_back")
+        )
+        bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=call.message.message_id,
+            text="🔱 <b>إدارة صلاحيات النسخة المدفوعة VIP</b>\n\nيمكنك منح أو سحب الصلاحيات باستخدام <b>الآيدي (ID)</b> أو <b>اليوزر (@username)</b>:",
+            parse_mode="HTML",
+            reply_markup=kb
+        )
+        return
+
+    if data == "adm_vip_grant":
+        PENDING_ADMIN_EDIT[chat_id] = {"action": "vip_grant"}
+        bot.answer_callback_query(call.id, "➕ جاهز")
+        bot.send_message(
+            chat_id,
+            "➕ <b>فتح صلاحيات النسخة المدفوعة VIP</b>\n\nأرسل <b>الآيدي (ID)</b> أو <b>اليوزر (@username)</b> للشخص الذي تريد تفعيل الصلاحيات له:",
+            parse_mode="HTML"
+        )
+        return
+
+    if data == "adm_vip_revoke":
+        PENDING_ADMIN_EDIT[chat_id] = {"action": "vip_revoke"}
+        bot.answer_callback_query(call.id, "➖ جاهز")
+        bot.send_message(
+            chat_id,
+            "➖ <b>سحب صلاحيات النسخة المدفوعة VIP</b>\n\nأرسل <b>الآيدي (ID)</b> أو <b>اليوزر (@username)</b> للشخص الذي تريد سحب الصلاحيات منه:",
+            parse_mode="HTML"
+        )
+        return
+
+    if data == "adm_vip_list":
+        bot.answer_callback_query(call.id, "📋 القائمة")
+        members = list_vip_members()
+        body = "\n".join(members) if members else "لا يوجد مشتركو VIP مفعّلون حالياً."
+        bot.send_message(chat_id, f"📋 <b>قائمة المشتركين في النسخة المدفوعة VIP ({len(members)}):</b>\n\n{body}", parse_mode="HTML")
         return
 
     if data == "adm_set_welcome_photo":
@@ -1009,18 +1192,7 @@ def start(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
-    users, user_id_str = load_users(), str(m.chat.id)
-    if user_id_str not in users and m.chat.id != YOUR_ID:
-        users[user_id_str] = {
-            "name": m.from_user.first_name,
-            "username": f"@{m.from_user.username}" if m.from_user.username else "لا يوجد",
-            "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        }
-        save_users(users)
-        try:
-            bot.send_message(YOUR_ID, f"🔔 <b>دخل شخص جديد!</b>\n👤 {m.from_user.first_name}\n🆔 {m.chat.id}\n🔗 {users[user_id_str]['username']}", parse_mode="HTML")
-        except Exception:
-            pass
+    record_user_activity(m)
 
     if not check_user_access(m):
         return
@@ -1031,18 +1203,26 @@ def start(m):
             m.chat.id,
             photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO),
             caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION),
-            parse_mode="HTML"
+            parse_mode="HTML",
+            reply_markup=build_welcome_inline_keyboard()
         )
     except Exception:
         bot.send_message(
             m.chat.id,
             cfg.get("caption", DEFAULT_WELCOME_CAPTION),
-            parse_mode="HTML"
+            parse_mode="HTML",
+            reply_markup=build_welcome_inline_keyboard()
         )
-    send_main_menu_with_notice(m.chat.id, heading="♠ <b>القائمة الرئيسية</b> 👇")
+    bot.send_message(
+        m.chat.id,
+        "<b>♠ ↓</b>",
+        parse_mode="HTML",
+        reply_markup=build_main_reply_keyboard(m.chat.id)
+    )
 
 @bot.message_handler(func=lambda m: bool(m.text) and is_subscription_word(m.text))
 def handle_subscription_message(m):
+    record_user_activity(m)
     send_subscription_reply(m.chat.id)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
@@ -1050,15 +1230,17 @@ def back_to_main_menu(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    record_user_activity(m)
     if not check_user_access(m):
         return
-    send_main_menu_with_notice(m.chat.id, heading="🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇")
+    bot.send_message(m.chat.id, "<b>♠ ↓</b>", parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_POST_MAKER_BTN)
 def open_post_maker_menu(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    record_user_activity(m)
     if not check_user_access(m):
         return
     saved_count = len(get_user_posts(m.chat.id))
@@ -1094,6 +1276,7 @@ def handle_post_cancel_btn(m):
 def show_platforms_submenu(m):
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    record_user_activity(m)
     if not check_user_access(m):
         return
     _, platforms, _, _ = get_runtime_data()
@@ -1133,6 +1316,7 @@ def handle_shorten_menu_button(m):
 def show_indexes_submenu(m):
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    record_user_activity(m)
     if not check_user_access(m):
         return
     cfg, _, indexes, _ = get_runtime_data()
@@ -1174,6 +1358,7 @@ def handle_logo_index_choice(m):
 
 @bot.message_handler(content_types=["photo"])
 def handle_photo_uploads(m):
+    record_user_activity(m)
     if not check_user_access(m):
         return
     p_state = POST_BUILDER_STATE.get(m.chat.id)
@@ -1306,6 +1491,31 @@ def handle_pending_text_edits(m):
         return
     pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
     action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
+
+    if action == "vip_grant":
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        uid_int, uname = grant_vip_access(raw_text)
+        target_desc = f"🆔 <code>{uid_int}</code>" if uid_int else f"🔗 {uname}"
+        if uid_int and uname:
+            target_desc = f"🆔 <code>{uid_int}</code> | 🔗 {uname}"
+        bot.send_message(m.chat.id, f"✅ تم فتح صلاحيات النسخة المدفوعة VIP لـ: {target_desc}", parse_mode="HTML")
+        if uid_int:
+            try:
+                bot.send_message(uid_int, "<b>🔱 مبروك! تم تفعيل صلاحيات النسخة المدفوعة VIP لحسابك.</b>", parse_mode="HTML")
+            except Exception:
+                pass
+        return
+
+    if action == "vip_revoke":
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        removed, uid_int, uname = revoke_vip_access(raw_text)
+        target_desc = f"🆔 <code>{uid_int}</code>" if uid_int else (uname or raw_text)
+        if removed:
+            bot.send_message(m.chat.id, f"✅ تم سحب صلاحيات VIP من: {target_desc}", parse_mode="HTML")
+        else:
+            bot.send_message(m.chat.id, f"⚠️ لم يتم العثور على اشتراك VIP نشط لـ: <code>{raw_text}</code>", parse_mode="HTML")
+        return
+
     if action == "custom_broadcast":
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         start_broadcast_async(m.chat.id, m.text, "📢 <b>إشعار جماعي للمستخدمين</b>", job_key="custom_broadcast")
@@ -1370,6 +1580,7 @@ def handle_pending_text_edits(m):
 
 @bot.message_handler(func=lambda m: bool(m.text))
 def choose_platform(m):
+    record_user_activity(m)
     if not check_user_access(m):
         return
     if m.chat.id in AWAITING_SHORTEN_INPUT:
