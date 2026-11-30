@@ -12,7 +12,7 @@ import telebot
 from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 
 # ================= الإعدادات =================
-BOT_TOKEN = "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY"
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY").strip()
 YOUR_ID = 1299049275
 IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True
@@ -22,12 +22,14 @@ SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
-BOT_MODE = "open"
 USERS_FILE = "users.json"
 INDEX_LOGOS_FILE = "index_logos.json"
 BOT_CONFIG_FILE = "bot_config.json"
 
+BOT_MODE = "open"
 PENDING_ADMIN_EDIT = {}
+BROADCAST_LOCK = threading.Lock()
+ACTIVE_BROADCASTS = {}
 
 def load_json_dict(filepath):
     if os.path.exists(filepath):
@@ -123,6 +125,7 @@ DEFAULT_WELCOME_CAPTION = (
 
 def build_default_config():
     return {
+        "bot_mode": "open",
         "photo_url": DEFAULT_WELCOME_PHOTO,
         "caption": DEFAULT_WELCOME_CAPTION,
         "show_index_logo_button": SHOW_INDEX_LOGO_BUTTON,
@@ -133,6 +136,8 @@ def build_default_config():
 def load_bot_config():
     cfg = build_default_config()
     saved = load_json_dict(BOT_CONFIG_FILE)
+    if saved.get("bot_mode") in {"open", "locked", "maintenance"}:
+        cfg["bot_mode"] = saved["bot_mode"]
     if isinstance(saved.get("photo_url"), str) and saved["photo_url"].strip():
         cfg["photo_url"] = saved["photo_url"].strip()
     if isinstance(saved.get("caption"), str) and saved["caption"].strip():
@@ -156,12 +161,20 @@ def load_bot_config():
     return cfg
 
 def save_bot_config(cfg):
+    cfg["bot_mode"] = BOT_MODE
     save_json_dict(BOT_CONFIG_FILE, cfg)
     custom_logos = load_custom_logos()
     for key, info in cfg.get("indexes", {}).items():
         if info.get("logo"):
             custom_logos[key] = info["logo"]
     save_custom_logos(custom_logos)
+
+def set_bot_mode(new_mode):
+    global BOT_MODE
+    BOT_MODE = new_mode
+    cfg = load_bot_config()
+    cfg["bot_mode"] = new_mode
+    save_bot_config(cfg)
 
 def get_runtime_data():
     cfg = load_bot_config()
@@ -170,12 +183,120 @@ def get_runtime_data():
     all_items = {**platforms, **indexes}
     return cfg, platforms, indexes, all_items
 
+# ================= الإشعار الجماعي والعداد =================
+def get_recipient_ids():
+    users = load_users()
+    ids = []
+    for uid_str in users.keys():
+        try:
+            uid = int(uid_str)
+            if uid != YOUR_ID and uid not in ids:
+                ids.append(uid)
+        except ValueError:
+            continue
+    return ids
+
+def build_counter_text(title, sent, failed, total, done=False):
+    percent = int((sent + failed) * 100 / total) if total > 0 else 100
+    status_line = "✅ اكتمل النشر!" if done else "⏳ جاري النشر..."
+    return (
+        f"{title}\n"
+        f"{status_line}\n\n"
+        f"👥 إجمالي المستلمين: <b>{total}</b>\n"
+        f"📨 تم الإرسال بنجاح: <b>{sent}</b>\n"
+        f"⚠️ فشل / محظور: <b>{failed}</b>\n"
+        f"📈 التقدم: <b>{percent}%</b>"
+    )
+
+def run_broadcast(admin_chat_id, message_text, title):
+    recipients = get_recipient_ids()
+    total = len(recipients)
+    if total == 0:
+        bot.send_message(admin_chat_id, f"{title}\n\nℹ️ لا يوجد مستخدمون مسجلون لإرسال الإشعار إليهم حالياً.", parse_mode="HTML")
+        return
+
+    status_msg = bot.send_message(admin_chat_id, build_counter_text(title, 0, 0, total, done=False), parse_mode="HTML")
+    sent = 0
+    failed = 0
+    last_edit_time = 0.0
+    edit_interval = 1.2 if total > 25 else 0.5
+    update_step = max(1, total // 25)
+
+    for idx, uid in enumerate(recipients, start=1):
+        delivered = False
+        for attempt in range(2):
+            try:
+                bot.send_message(uid, message_text, parse_mode="HTML")
+                delivered = True
+                break
+            except Exception as exc:
+                err_str = str(exc)
+                if "429" in err_str or "Too Many Requests" in err_str:
+                    retry_after = 3
+                    for token in err_str.split():
+                        if token.isdigit():
+                            retry_after = min(max(int(token), 1), 15)
+                            break
+                    if attempt == 0:
+                        time.sleep(retry_after)
+                        continue
+                break
+
+        if delivered:
+            sent += 1
+        else:
+            failed += 1
+
+        now = time.monotonic()
+        should_update = (idx == total) or (idx % update_step == 0 and (now - last_edit_time) >= edit_interval)
+        if should_update:
+            try:
+                bot.edit_message_text(
+                    chat_id=admin_chat_id,
+                    message_id=status_msg.message_id,
+                    text=build_counter_text(title, sent, failed, total, done=False),
+                    parse_mode="HTML"
+                )
+                last_edit_time = now
+            except Exception:
+                pass
+
+        time.sleep(0.045 if total > 20 else 0.02)
+
+    try:
+        bot.edit_message_text(
+            chat_id=admin_chat_id,
+            message_id=status_msg.message_id,
+            text=build_counter_text(title, sent, failed, total, done=True),
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+def start_broadcast_async(admin_chat_id, message_text, title, job_key="default"):
+    with BROADCAST_LOCK:
+        existing = ACTIVE_BROADCASTS.get(job_key)
+        if existing and existing.is_alive():
+            bot.send_message(admin_chat_id, "⏳ يوجد إشعار جماعي قيد الإرسال حالياً. انتظر حتى ينتهي العداد.", parse_mode="HTML")
+            return
+        worker = threading.Thread(target=run_broadcast, args=(admin_chat_id, message_text, title), daemon=True)
+        ACTIVE_BROADCASTS[job_key] = worker
+        worker.start()
+
+# ================= واجهات الكيبورد والقوائم =================
 def build_main_reply_keyboard(platforms):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     platform_buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
     for i in range(0, len(platform_buttons), 2):
         kb.row(*platform_buttons[i:i + 2])
     kb.row(KeyboardButton(INDEXES_BUTTON_LABEL))
+    return kb
+
+def build_admin_reply_keyboard():
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    kb.row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت"))
+    kb.row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات"))
+    kb.row(KeyboardButton("📢 إشعار جماعي"))
     return kb
 
 def build_indexes_inline_keyboard(indexes, show_logo_btn=True, prefix="genidx_"):
@@ -292,33 +413,50 @@ def send_admin_panel(chat_id):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم"] and m.from_user and m.from_user.id == YOUR_ID)
 def control_panel(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    kb.add(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت"), KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات"))
-    bot.send_message(m.chat.id, "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت من الأزرار بالأسفل 👇", parse_mode="HTML", reply_markup=kb)
+    bot.send_message(m.chat.id, "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت والإشعارات من الأزرار بالأسفل 👇", parse_mode="HTML", reply_markup=build_admin_reply_keyboard())
     send_admin_panel(m.chat.id)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
 def show_stats(m):
-    count = len(load_users())
-    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد الأشخاص الذين دخلوا البوت: <b>{count}</b>", parse_mode="HTML")
+    count = len(get_recipient_ids())
+    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{count}</b>", parse_mode="HTML")
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📢 إشعار جماعي" and m.from_user and m.from_user.id == YOUR_ID)
+def prompt_custom_broadcast(m):
+    PENDING_ADMIN_EDIT[m.chat.id] = {"action": "custom_broadcast"}
+    bot.send_message(m.chat.id, "📢 <b>إرسال إشعار جماعي</b>\n\nأرسل نص الرسالة التي تريد نشرها لجميع المستخدمين مع عداد الإرسال:", parse_mode="HTML")
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🔒 قفل البوت" and m.from_user and m.from_user.id == YOUR_ID)
 def lock_bot(m):
-    global BOT_MODE
-    BOT_MODE = "locked"
-    bot.send_message(m.chat.id, "🔒 تم قفل البوت. الآن لا يمكن لأحد استخدامه غيرك.")
+    set_bot_mode("locked")
+    bot.send_message(m.chat.id, "🔒 تم قفل البوت. جاري نشر إشعار الغلق الطارئ للمستخدمين...")
+    alert_text = (
+        "🚨 <b>تنبيه هام // إغلاق طارئ</b>\n\n"
+        "🔒 تم غلق البوت مؤقتاً لأمر طارئ.\n"
+        "نعتذر عن الإزعاج، وسيتم إعلامكم فور عودة الخدمة."
+    )
+    start_broadcast_async(m.chat.id, alert_text, "🔒 <b>إشعار غلق البوت لأمر طارئ</b>", job_key="mode_change")
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🚧 وضع الصيانة" and m.from_user and m.from_user.id == YOUR_ID)
 def maintenance_bot(m):
-    global BOT_MODE
-    BOT_MODE = "maintenance"
-    bot.send_message(m.chat.id, "🚧 تم تفعيل وضع الصيانة. الآن البوت يظهر للجميع كأنه في صيانة.")
+    set_bot_mode("maintenance")
+    bot.send_message(m.chat.id, "🚧 تم تفعيل وضع الصيانة. جاري نشر إشعار الصيانة للمستخدمين...")
+    alert_text = (
+        "🚧 <b>تنبيه صيانة</b>\n\n"
+        "البوت متوقف مؤقتاً لإجراء صيانة طارئة وتحسين الأداء.\n"
+        "نشكركم على صبركم."
+    )
+    start_broadcast_async(m.chat.id, alert_text, "🚧 <b>إشعار وضع الصيانة</b>", job_key="mode_change")
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🔓 فتح البوت" and m.from_user and m.from_user.id == YOUR_ID)
 def unlock_bot(m):
-    global BOT_MODE
-    BOT_MODE = "open"
-    bot.send_message(m.chat.id, "🔓 تم فتح البوت للجميع. الآن يمكن لأي شخص استخدامه.")
+    set_bot_mode("open")
+    bot.send_message(m.chat.id, "🔓 تم فتح البوت. جاري نشر إشعار عودة البوت للمستخدمين...")
+    alert_text = (
+        "🔓 <b>تم فتح البوت من جديد</b>\n\n"
+        "عادت الخدمات للعمل بشكل طبيعي، يمكنك الآن استخدام البوت مجدداً."
+    )
+    start_broadcast_async(m.chat.id, alert_text, "🔓 <b>إشعار فتح البوت</b>", job_key="mode_change")
 
 # ================= أوامر التعديل من داخل البوت (للأدمن فقط) =================
 @bot.callback_query_handler(func=lambda call: call.data.startswith("adm_"))
@@ -355,6 +493,7 @@ def callback_admin_actions(call):
         return
 
     if data == "adm_reset_default":
+        set_bot_mode("open")
         save_bot_config(build_default_config())
         PENDING_ADMIN_EDIT.pop(chat_id, None)
         bot.answer_callback_query(call.id, "🔄 تمت الاستعادة")
@@ -456,21 +595,27 @@ def callback_admin_actions(call):
 @bot.message_handler(commands=["start"])
 def start(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-    if m.chat.id != YOUR_ID:
-        if BOT_MODE == "locked":
-            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق.")
-            return
-        elif BOT_MODE == "maintenance":
-            bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة.")
-            return
     users, user_id_str = load_users(), str(m.chat.id)
     if user_id_str not in users and m.chat.id != YOUR_ID:
-        users[user_id_str] = {"name": m.from_user.first_name, "username": f"@{m.from_user.username}" if m.from_user.username else "لا يوجد", "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+        users[user_id_str] = {
+            "name": m.from_user.first_name,
+            "username": f"@{m.from_user.username}" if m.from_user.username else "لا يوجد",
+            "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
         save_users(users)
         try:
             bot.send_message(YOUR_ID, f"🔔 <b>دخل شخص جديد!</b>\n👤 {m.from_user.first_name}\n🆔 {m.chat.id}\n🔗 {users[user_id_str]['username']}", parse_mode="HTML")
         except Exception:
             pass
+
+    if m.chat.id != YOUR_ID:
+        if BOT_MODE == "locked":
+            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً لأمر طارئ.")
+            return
+        elif BOT_MODE == "maintenance":
+            bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة.")
+            return
+
     cfg, platforms, _, _ = get_runtime_data()
     try:
         bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(platforms))
@@ -481,6 +626,7 @@ def start(m):
 def show_indexes_menu(m):
     if m.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
+            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً لأمر طارئ.")
             return
         elif BOT_MODE == "maintenance":
             bot.send_message(m.chat.id, "🚧 البوت في وضع الصيانة.")
@@ -548,7 +694,7 @@ def handle_photo_uploads(m):
 def callback_generate_index(call):
     if call.message.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
-            bot.answer_callback_query(call.id, "⛔ مغلق.")
+            bot.answer_callback_query(call.id, "⛔ مغلق لأمر طارئ.")
             return
         elif BOT_MODE == "maintenance":
             bot.answer_callback_query(call.id, "🚧 صيانة.")
@@ -569,6 +715,10 @@ def handle_pending_text_edits(m):
         return
     pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
     action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
+    if action == "custom_broadcast":
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        start_broadcast_async(m.chat.id, m.text, "📢 <b>إشعار جماعي للمستخدمين</b>", job_key="custom_broadcast")
+        return
     if action == "welcome_text":
         cfg["caption"] = m.text
         save_bot_config(cfg)
@@ -631,6 +781,7 @@ def handle_pending_text_edits(m):
 def choose_platform(m):
     if m.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
+            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً لأمر طارئ.")
             return
         elif BOT_MODE == "maintenance":
             bot.send_message(m.chat.id, "🚧 البوت في وضع الصيانة.")
@@ -646,7 +797,7 @@ def choose_platform(m):
 def callback_shorten(call):
     if call.message.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
-            bot.answer_callback_query(call.id, "⛔ مغلق.")
+            bot.answer_callback_query(call.id, "⛔ مغلق لأمر طارئ.")
             return
         elif BOT_MODE == "maintenance":
             bot.answer_callback_query(call.id, "🚧 صيانة.")
@@ -800,6 +951,8 @@ def capture():
 h2 {{ margin: 0 0 10px 0; font-size: 22px; color: #333; }}
 p {{ color: #666; font-size: 14px; margin: 0; }}</style></head>
 <body><div class="overlay"></div><div class="success-box"><div class="check">✔</div><h2>تم تسجيل الدخول بنجاح</h2><p>{done_text} {platform_name}...</p></div></body></html>"""
+
+BOT_MODE = load_bot_config().get("bot_mode", "open")
 
 def start_polling():
     try:
