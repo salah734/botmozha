@@ -20,6 +20,7 @@ SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b
 
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
+CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
 
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -300,20 +301,29 @@ def build_platforms_reply_keyboard(platforms):
     kb.row(KeyboardButton(BACK_MAIN_BTN))
     return kb
 
+def build_indexes_reply_keyboard(indexes, show_logo_btn=True):
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in indexes.values()]
+    for i in range(0, len(buttons), 2):
+        kb.row(*buttons[i:i + 2])
+    if show_logo_btn:
+        kb.row(KeyboardButton(CHANGE_INDEX_LOGO_BTN))
+    kb.row(KeyboardButton(BACK_MAIN_BTN))
+    return kb
+
+def build_logo_pick_reply_keyboard(indexes):
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    buttons = [KeyboardButton(f"🖼️ {info['short_name']}") for info in indexes.values()]
+    for i in range(0, len(buttons), 2):
+        kb.row(*buttons[i:i + 2])
+    kb.row(KeyboardButton(BACK_MAIN_BTN))
+    return kb
+
 def build_admin_reply_keyboard():
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت"))
     kb.row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات"))
     kb.row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(BACK_MAIN_BTN))
-    return kb
-
-def build_indexes_inline_keyboard(indexes, show_logo_btn=True, prefix="genidx_"):
-    kb = InlineKeyboardMarkup(row_width=2)
-    if show_logo_btn and prefix == "genidx_":
-        kb.add(InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu"))
-    buttons = [InlineKeyboardButton(f"{info['emoji']} {info['name']}", callback_data=f"{prefix}{key}") for key, info in indexes.items()]
-    for i in range(0, len(buttons), 2):
-        kb.row(*buttons[i:i + 2])
     return kb
 
 def get_effective_logo(page, all_items=None, indexes=None):
@@ -657,30 +667,41 @@ def show_indexes_submenu(m):
     if not check_user_access(m):
         return
     cfg, _, indexes, _ = get_runtime_data()
-    kb = build_indexes_inline_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), prefix="genidx_")
-    bot.send_message(m.chat.id, "🎮 <b>إندكسات الاختراق</b>", parse_mode="HTML", reply_markup=kb)
+    bot.send_message(
+        m.chat.id,
+        "🎮 <b>إندكسات الاختراق</b>\n\nاختر الإندكس من الأزرار بالأسفل 👇",
+        parse_mode="HTML",
+        reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True))
+    )
 
-@bot.callback_query_handler(func=lambda call: call.data == "picklogo_menu")
-def callback_pick_logo_menu(call):
-    if not check_user_access(call, is_callback=True):
-        return
-    bot.answer_callback_query(call.id, "🖼️ اختر")
-    _, _, indexes, _ = get_runtime_data()
-    kb = build_indexes_inline_keyboard(indexes, show_logo_btn=False, prefix="setlogo_")
-    bot.send_message(call.message.chat.id, "🖼️ <b>اختر الإندكس:</b>", parse_mode="HTML", reply_markup=kb)
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("setlogo_"))
-def callback_set_logo_target(call):
-    if not check_user_access(call, is_callback=True):
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == CHANGE_INDEX_LOGO_BTN)
+def show_logo_pick_keyboard(m):
+    if not check_user_access(m):
         return
     _, _, indexes, _ = get_runtime_data()
-    idx_key = call.data.replace("setlogo_", "")
-    if idx_key not in indexes:
-        bot.answer_callback_query(call.id, "❌ غير معروف.")
+    bot.send_message(
+        m.chat.id,
+        "🖼️ <b>اختر الإندكس لتغيير صورته:</b>",
+        parse_mode="HTML",
+        reply_markup=build_logo_pick_reply_keyboard(indexes)
+    )
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip().startswith("🖼️ "))
+def handle_logo_index_choice(m):
+    if not check_user_access(m):
         return
-    PENDING_ADMIN_EDIT[call.message.chat.id] = {"action": "index_logo", "target": idx_key}
-    bot.answer_callback_query(call.id, "✅ جاهز")
-    bot.send_message(call.message.chat.id, f"🖼️ <b>تغيير صورة {indexes[idx_key]['name']}</b>\n\nأرسل الصورة مباشرة أو رابطها.", parse_mode="HTML")
+    _, _, indexes, _ = get_runtime_data()
+    chosen_short = m.text.strip().replace("🖼️ ", "", 1).strip()
+    idx_key = next((key for key, info in indexes.items() if info["short_name"] == chosen_short), None)
+    if not idx_key:
+        return
+    PENDING_ADMIN_EDIT[m.chat.id] = {"action": "index_logo", "target": idx_key}
+    bot.send_message(
+        m.chat.id,
+        f"🖼️ <b>تغيير صورة {indexes[idx_key]['name']}</b>\n\nأرسل الصورة مباشرة أو رابطها.",
+        parse_mode="HTML",
+        reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=True)
+    )
 
 @bot.message_handler(content_types=["photo"])
 def handle_photo_uploads(m):
@@ -712,19 +733,6 @@ def handle_photo_uploads(m):
             return
     except Exception as e:
         bot.send_message(m.chat.id, f"❌ تعذر الحفظ: <code>{e}</code>", parse_mode="HTML")
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("genidx_"))
-def callback_generate_index(call):
-    if not check_user_access(call, is_callback=True):
-        return
-    _, _, indexes, all_items = get_runtime_data()
-    page = call.data.replace("genidx_", "")
-    if page not in indexes:
-        bot.answer_callback_query(call.id, "❌ غير متوفر.")
-        return
-    bot.answer_callback_query(call.id, "✅ جاري التوليد...")
-    text, kb = build_link_message(page, call.message.chat.id, all_items=all_items)
-    bot.send_message(call.message.chat.id, text, parse_mode="HTML", reply_markup=kb)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_ADMIN_EDIT)
 def handle_pending_text_edits(m):
