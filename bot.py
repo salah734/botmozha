@@ -3,6 +3,7 @@ import os
 import json
 import time
 import copy
+import uuid
 import base64
 import threading
 import requests
@@ -22,14 +23,30 @@ SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b
 
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
+MAIN_POST_MAKER_BTN = "📝 منشئ المنشورات"
 MAIN_ADMIN_BTN = "⚙️ لوحة التحكم"
 SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
 
+POST_NEW_BTN = "➕ إنشاء منشور جديد"
+POST_SAVED_BTN = "📂 منشوراتي المحفوظة"
+POST_SKIP_BTN = "⏭️ تخطي هذه الخطوة"
+POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
+
 SUB_BTN_WELCOME = "💎 لشراء تفعيل النسخة المدفوعة أرسل كلمة إشتراك 💎"
 SUB_BTN_LOCKED = "💎 الاشتراك واضغط هنا أو اكتب كلمة اشتراك 💎"
-SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع"}
+SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع"}
+
+POST_CHANNELS = {
+    "facebook": "📘 فيسبوك",
+    "instagram": "📸 إنستغرام",
+    "telegram": "✈️ تيليجرام",
+    "tiktok": "🎵 تيك توك",
+    "twitter": "🐦 تويتر (X)",
+    "whatsapp": "💚 واتساب",
+    "general": "🌐 منشور عام"
+}
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -37,9 +54,11 @@ app = Flask(__name__)
 USERS_FILE = "users.json"
 INDEX_LOGOS_FILE = "index_logos.json"
 BOT_CONFIG_FILE = "bot_config.json"
+SAVED_POSTS_FILE = "saved_posts.json"
 
 BOT_MODE = "open"
 PENDING_ADMIN_EDIT = {}
+POST_BUILDER_STATE = {}
 LAST_GENERATED_LINK = {}
 AWAITING_SHORTEN_INPUT = set()
 BROADCAST_LOCK = threading.Lock()
@@ -73,6 +92,57 @@ def load_custom_logos():
 
 def save_custom_logos(logos):
     save_json_dict(INDEX_LOGOS_FILE, logos)
+
+def load_all_saved_posts():
+    return load_json_dict(SAVED_POSTS_FILE)
+
+def save_all_saved_posts(data):
+    save_json_dict(SAVED_POSTS_FILE, data)
+
+def get_user_posts(chat_id):
+    all_posts = load_all_saved_posts()
+    posts = all_posts.get(str(chat_id), [])
+    return posts if isinstance(posts, list) else []
+
+def save_user_post_item(chat_id, post_obj):
+    all_posts = load_all_saved_posts()
+    uid = str(chat_id)
+    posts = all_posts.get(uid, [])
+    if not isinstance(posts, list):
+        posts = []
+    post_id = post_obj.get("id") or uuid.uuid4().hex[:8]
+    post_obj["id"] = post_id
+    post_obj["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    replaced = False
+    for idx, existing in enumerate(posts):
+        if existing.get("id") == post_id:
+            posts[idx] = post_obj
+            replaced = True
+            break
+    if not replaced:
+        posts.insert(0, post_obj)
+    all_posts[uid] = posts
+    save_all_saved_posts(all_posts)
+    return post_obj
+
+def find_user_post(chat_id, post_id):
+    for p in get_user_posts(chat_id):
+        if p.get("id") == post_id:
+            return p
+    return None
+
+def delete_user_post(chat_id, post_id):
+    all_posts = load_all_saved_posts()
+    uid = str(chat_id)
+    posts = all_posts.get(uid, [])
+    if not isinstance(posts, list):
+        return False
+    new_posts = [p for p in posts if p.get("id") != post_id]
+    if len(new_posts) == len(posts):
+        return False
+    all_posts[uid] = new_posts
+    save_all_saved_posts(all_posts)
+    return True
 
 # ================= المنصات (روابط الاختراق) =================
 DEFAULT_PLATFORMS = {
@@ -332,8 +402,22 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
 def build_main_reply_keyboard(chat_id=None):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
+    kb.row(KeyboardButton(MAIN_POST_MAKER_BTN))
     if chat_id == YOUR_ID:
         kb.row(KeyboardButton(MAIN_ADMIN_BTN))
+    return kb
+
+def build_post_maker_reply_keyboard():
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    kb.row(KeyboardButton(POST_NEW_BTN), KeyboardButton(POST_SAVED_BTN))
+    kb.row(KeyboardButton(BACK_MAIN_BTN))
+    return kb
+
+def build_post_step_reply_keyboard(allow_skip=True):
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    if allow_skip:
+        kb.row(KeyboardButton(POST_SKIP_BTN))
+    kb.row(KeyboardButton(POST_CANCEL_BTN), KeyboardButton(BACK_MAIN_BTN))
     return kb
 
 def build_platforms_reply_keyboard(platforms):
@@ -369,6 +453,113 @@ def build_admin_reply_keyboard():
     kb.row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات"))
     kb.row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(BACK_MAIN_BTN))
     return kb
+
+# ================= أدوات منشئ المنشورات (صورة + نص + رابط) =================
+def escape_html_text(val):
+    return (val or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+def format_merged_post_body(post_obj):
+    caption = (post_obj.get("caption") or "").strip()
+    link = (post_obj.get("link") or "").strip()
+    parts = []
+    if caption:
+        parts.append(caption)
+    if link:
+        parts.append(f"🔗 {link}")
+    return "\n\n".join(parts) if parts else "بدون محتوى"
+
+def build_post_inline_actions(post_obj, is_saved=False):
+    pid = post_obj.get("id", "draft")
+    link = (post_obj.get("link") or "").strip()
+    kb = InlineKeyboardMarkup(row_width=2)
+    if link.startswith(("http://", "https://")):
+        kb.add(InlineKeyboardButton("🔗 فتح الرابط المدمج", url=link))
+    kb.add(
+        InlineKeyboardButton("✏️ تعديل النص", callback_data=f"pst_edit_txt_{pid}"),
+        InlineKeyboardButton("🖼️ تعديل الصورة", callback_data=f"pst_edit_img_{pid}"),
+        InlineKeyboardButton("🔗 تعديل الرابط", callback_data=f"pst_edit_lnk_{pid}"),
+        InlineKeyboardButton("📋 نسخة جاهزة للنشر", callback_data=f"pst_export_{pid}")
+    )
+    if is_saved:
+        kb.add(
+            InlineKeyboardButton("💾 تحديث الحفظ", callback_data=f"pst_save_{pid}"),
+            InlineKeyboardButton("🗑️ حذف المنشور", callback_data=f"pst_del_{pid}")
+        )
+    else:
+        kb.add(InlineKeyboardButton("💾 حفظ المنشور للرجوع إليه", callback_data=f"pst_save_{pid}"))
+    kb.add(InlineKeyboardButton("📂 منشوراتي المحفوظة", callback_data="pst_list"))
+    return kb
+
+def send_post_preview(chat_id, post_obj, is_saved=False, header_note=None):
+    channel_label = post_obj.get("channel_label", "🌐 منشور عام")
+    merged_text = escape_html_text(format_merged_post_body(post_obj))
+    status_badge = "✅ محفوظ في قائمتك" if is_saved else "📝 مسودة مدمجة"
+    prefix = f"{header_note}\n\n" if header_note else ""
+    full_caption = (
+        f"{prefix}📌 <b>المنصة:</b> {channel_label} | <b>الحالة:</b> {status_badge}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"{merged_text}\n"
+        f"━━━━━━━━━━━━━━"
+    )
+    kb = build_post_inline_actions(post_obj, is_saved=is_saved)
+    photo_ref = (post_obj.get("photo") or "").strip()
+    if photo_ref:
+        try:
+            bot.send_photo(chat_id, photo=photo_ref, caption=full_caption[:1020], parse_mode="HTML", reply_markup=kb)
+            return
+        except Exception:
+            pass
+    bot.send_message(chat_id, full_caption, parse_mode="HTML", reply_markup=kb)
+
+def start_new_post_flow(chat_id):
+    draft_id = uuid.uuid4().hex[:8]
+    POST_BUILDER_STATE[chat_id] = {
+        "step": "choose_channel",
+        "post": {
+            "id": draft_id,
+            "channel": "general",
+            "channel_label": POST_CHANNELS["general"],
+            "photo": "",
+            "caption": "",
+            "link": ""
+        },
+        "is_saved": False
+    }
+    kb = InlineKeyboardMarkup(row_width=2)
+    btns = [InlineKeyboardButton(label, callback_data=f"pst_ch_{key}") for key, label in POST_CHANNELS.items()]
+    for i in range(0, len(btns), 2):
+        kb.row(*btns[i:i + 2])
+    bot.send_message(
+        chat_id,
+        "📝 <b>إنشاء منشور جديد (صورة + نص + رابط)</b>\n\n1️⃣ اختر المنصة التي تريد تجهيز المنشور لها 👇",
+        parse_mode="HTML",
+        reply_markup=kb
+    )
+
+def send_saved_posts_list(chat_id):
+    posts = get_user_posts(chat_id)
+    if not posts:
+        bot.send_message(
+            chat_id,
+            "📂 <b>منشوراتي المحفوظة</b>\n\nلا يوجد لديك أي منشور محفوظ حالياً.\nاضغط على <b>➕ إنشاء منشور جديد</b> للبدء.",
+            parse_mode="HTML",
+            reply_markup=build_post_maker_reply_keyboard()
+        )
+        return
+    kb = InlineKeyboardMarkup(row_width=1)
+    for p in posts[:20]:
+        pid = p.get("id", "")
+        ch = p.get("channel_label", "🌐")
+        raw_cap = (p.get("caption") or p.get("link") or "منشور بدون عنوان").strip().replace("\n", " ")
+        short_title = (raw_cap[:28] + "...") if len(raw_cap) > 28 else raw_cap
+        has_img = "🖼️" if p.get("photo") else "📄"
+        kb.add(InlineKeyboardButton(f"{has_img} {ch} | {short_title}", callback_data=f"pst_open_{pid}"))
+    bot.send_message(
+        chat_id,
+        f"📂 <b>منشوراتي المحفوظة ({len(posts)})</b>\n\nاختر المنشور لعرضه أو تعديله أو نسخه 👇",
+        parse_mode="HTML",
+        reply_markup=kb
+    )
 
 def get_effective_logo(page, all_items=None, indexes=None):
     if all_items is None or indexes is None:
@@ -498,10 +689,140 @@ def check_user_access(m, is_callback=False):
         bot.send_message(m.chat.id, msg, parse_mode="HTML", reply_markup=build_locked_inline_keyboard())
     return False
 
+# ================= ردود منشئ المنشورات (Inline Callbacks) =================
+@bot.callback_query_handler(func=lambda call: call.data.startswith("pst_"))
+def callback_post_maker(call):
+    if not check_user_access(call.message, is_callback=True):
+        return
+    chat_id = call.message.chat.id
+    data = call.data
+
+    if data == "pst_list":
+        bot.answer_callback_query(call.id, "📂 المنشورات المحفوظة")
+        send_saved_posts_list(chat_id)
+        return
+
+    if data.startswith("pst_ch_"):
+        ch_key = data.replace("pst_ch_", "", 1)
+        if ch_key not in POST_CHANNELS:
+            return
+        state = POST_BUILDER_STATE.get(chat_id)
+        if not state:
+            state = {
+                "step": "await_photo",
+                "post": {
+                    "id": uuid.uuid4().hex[:8],
+                    "channel": ch_key,
+                    "channel_label": POST_CHANNELS[ch_key],
+                    "photo": "",
+                    "caption": "",
+                    "link": ""
+                },
+                "is_saved": False
+            }
+            POST_BUILDER_STATE[chat_id] = state
+        else:
+            state["post"]["channel"] = ch_key
+            state["post"]["channel_label"] = POST_CHANNELS[ch_key]
+            state["step"] = "await_photo"
+
+        bot.answer_callback_query(call.id, POST_CHANNELS[ch_key])
+        bot.send_message(
+            chat_id,
+            f"✅ تم اختيار: <b>{POST_CHANNELS[ch_key]}</b>\n\n"
+            f"2️⃣ أرسل الآن <b>الصورة</b> الخاصة بالمنشور (أو رابط صورة مباشر)، أو اضغط <b>⏭️ تخطي هذه الخطوة</b>:",
+            parse_mode="HTML",
+            reply_markup=build_post_step_reply_keyboard(allow_skip=True)
+        )
+        return
+
+    if data.startswith("pst_open_"):
+        pid = data.replace("pst_open_", "", 1)
+        post_obj = find_user_post(chat_id, pid)
+        if not post_obj:
+            bot.answer_callback_query(call.id, "⚠️ المنشور غير موجود.")
+            return
+        POST_BUILDER_STATE[chat_id] = {"step": "ready", "post": copy.deepcopy(post_obj), "is_saved": True}
+        bot.answer_callback_query(call.id, "📄 تم الفتح")
+        send_post_preview(chat_id, post_obj, is_saved=True)
+        return
+
+    if data.startswith("pst_save_"):
+        pid = data.replace("pst_save_", "", 1)
+        state = POST_BUILDER_STATE.get(chat_id)
+        post_obj = None
+        if state and state.get("post", {}).get("id") == pid:
+            post_obj = state["post"]
+        else:
+            post_obj = find_user_post(chat_id, pid)
+        if not post_obj:
+            bot.answer_callback_query(call.id, "⚠️ انتهت الجلسة، أعد فتح المنشور.")
+            return
+        saved_obj = save_user_post_item(chat_id, post_obj)
+        POST_BUILDER_STATE[chat_id] = {"step": "ready", "post": copy.deepcopy(saved_obj), "is_saved": True}
+        bot.answer_callback_query(call.id, "💾 تم حفظ المنشور بنجاح!")
+        send_post_preview(chat_id, saved_obj, is_saved=True, header_note="💾 <b>تم حفظ المنشور ويمكنك الرجوع إليه في أي وقت!</b>")
+        return
+
+    if data.startswith("pst_del_"):
+        pid = data.replace("pst_del_", "", 1)
+        deleted = delete_user_post(chat_id, pid)
+        state = POST_BUILDER_STATE.get(chat_id)
+        if state and state.get("post", {}).get("id") == pid:
+            POST_BUILDER_STATE.pop(chat_id, None)
+        bot.answer_callback_query(call.id, "🗑️ تم الحذف" if deleted else "⚠️ غير موجود")
+        bot.send_message(chat_id, "🗑️ تم حذف المنشور من المحفوظات.", reply_markup=build_post_maker_reply_keyboard())
+        return
+
+    if data.startswith("pst_export_"):
+        pid = data.replace("pst_export_", "", 1)
+        state = POST_BUILDER_STATE.get(chat_id)
+        post_obj = state["post"] if (state and state.get("post", {}).get("id") == pid) else find_user_post(chat_id, pid)
+        if not post_obj:
+            bot.answer_callback_query(call.id, "⚠️ المنشور غير موجود.")
+            return
+        bot.answer_callback_query(call.id, "📋 جاهز للنسخ")
+        merged_plain = escape_html_text(format_merged_post_body(post_obj))
+        photo_ref = (post_obj.get("photo") or "").strip()
+        if photo_ref:
+            try:
+                bot.send_photo(chat_id, photo=photo_ref, caption=merged_plain[:1020], parse_mode="HTML")
+                return
+            except Exception:
+                pass
+        bot.send_message(chat_id, merged_plain, parse_mode="HTML")
+        return
+
+    if data.startswith(("pst_edit_txt_", "pst_edit_img_", "pst_edit_lnk_")):
+        if data.startswith("pst_edit_txt_"):
+            field, pid, prompt_msg = "edit_caption", data.replace("pst_edit_txt_", "", 1), "✏️ أرسل <b>النص الجديد</b> للمنشور:"
+        elif data.startswith("pst_edit_img_"):
+            field, pid, prompt_msg = "edit_photo", data.replace("pst_edit_img_", "", 1), "🖼️ أرسل <b>الصورة الجديدة</b> (أو رابط صورة):"
+        else:
+            field, pid, prompt_msg = "edit_link", data.replace("pst_edit_lnk_", "", 1), "🔗 أرسل <b>الرابط الجديد</b> للمنشور:"
+
+        state = POST_BUILDER_STATE.get(chat_id)
+        if state and state.get("post", {}).get("id") == pid:
+            post_obj = state["post"]
+            is_saved = state.get("is_saved", False)
+        else:
+            found = find_user_post(chat_id, pid)
+            if not found:
+                bot.answer_callback_query(call.id, "⚠️ افتح المنشور من المحفوظات أولاً.")
+                return
+            post_obj = copy.deepcopy(found)
+            is_saved = True
+
+        POST_BUILDER_STATE[chat_id] = {"step": field, "post": post_obj, "is_saved": is_saved}
+        bot.answer_callback_query(call.id, "✏️ وضع التعديل")
+        bot.send_message(chat_id, prompt_msg, parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=False))
+        return
+
 # ================= لوحة التحكم =================
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم", MAIN_ADMIN_BTN] and m.from_user and m.from_user.id == YOUR_ID)
 def control_panel(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     bot.send_message(m.chat.id, "⚙️ <b>لوحة التحكم</b>", parse_mode="HTML", reply_markup=build_admin_reply_keyboard())
     send_admin_panel(m.chat.id)
@@ -685,6 +1006,7 @@ def callback_admin_actions(call):
 @bot.message_handler(commands=["start"])
 def start(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     users, user_id_str = load_users(), str(m.chat.id)
     if user_id_str not in users and m.chat.id != YOUR_ID:
@@ -732,13 +1054,51 @@ def handle_subscription_message(m):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
 def back_to_main_menu(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
     bot.send_message(m.chat.id, "🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇", parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
 
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_POST_MAKER_BTN)
+def open_post_maker_menu(m):
+    PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    POST_BUILDER_STATE.pop(m.chat.id, None)
+    AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    if not check_user_access(m):
+        return
+    saved_count = len(get_user_posts(m.chat.id))
+    bot.send_message(
+        m.chat.id,
+        f"📝 <b>منشئ المنشورات المدمجة</b>\n\n"
+        f"ادمج <b>صورة + نص + رابط</b> مع بعض في منشور جاهز لفيسبوك وإنستغرام وتيليجرام، واحفظه لتعديله والرجوع إليه في أي وقت.\n"
+        f"📂 المنشورات المحفوظة حالياً: <b>{saved_count}</b>",
+        parse_mode="HTML",
+        reply_markup=build_post_maker_reply_keyboard()
+    )
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_NEW_BTN)
+def handle_post_new_btn(m):
+    if not check_user_access(m):
+        return
+    start_new_post_flow(m.chat.id)
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_SAVED_BTN)
+def handle_post_saved_btn(m):
+    if not check_user_access(m):
+        return
+    send_saved_posts_list(m.chat.id)
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_CANCEL_BTN)
+def handle_post_cancel_btn(m):
+    POST_BUILDER_STATE.pop(m.chat.id, None)
+    if not check_user_access(m):
+        return
+    bot.send_message(m.chat.id, "❌ تم إلغاء العملية.", reply_markup=build_post_maker_reply_keyboard())
+
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_PLATFORMS_BTN)
 def show_platforms_submenu(m):
+    POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
@@ -777,6 +1137,7 @@ def handle_shorten_menu_button(m):
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_INDEXES_BTN)
 def show_indexes_submenu(m):
+    POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
@@ -821,6 +1182,26 @@ def handle_logo_index_choice(m):
 def handle_photo_uploads(m):
     if not check_user_access(m):
         return
+    p_state = POST_BUILDER_STATE.get(m.chat.id)
+    if p_state and p_state.get("step") in {"await_photo", "edit_photo"}:
+        file_id = m.photo[-1].file_id
+        p_state["post"]["photo"] = file_id
+        if p_state["step"] == "await_photo":
+            p_state["step"] = "await_caption"
+            bot.send_message(
+                m.chat.id,
+                "✅ تم استلام الصورة!\n\n3️⃣ أرسل الآن <b>نص المنشور</b> (أو اضغط تخطي):",
+                parse_mode="HTML",
+                reply_markup=build_post_step_reply_keyboard(allow_skip=True)
+            )
+        else:
+            p_state["step"] = "ready"
+            if p_state.get("is_saved"):
+                p_state["post"] = save_user_post_item(m.chat.id, p_state["post"])
+            bot.send_message(m.chat.id, "✅ تم تحديث صورة المنشور!", reply_markup=build_post_maker_reply_keyboard())
+            send_post_preview(m.chat.id, p_state["post"], is_saved=p_state.get("is_saved", False))
+        return
+
     pending = PENDING_ADMIN_EDIT.get(m.chat.id)
     if not pending:
         return
@@ -847,6 +1228,82 @@ def handle_photo_uploads(m):
             return
     except Exception as e:
         bot.send_message(m.chat.id, f"❌ تعذر الحفظ: <code>{e}</code>", parse_mode="HTML")
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in POST_BUILDER_STATE and POST_BUILDER_STATE[m.chat.id].get("step") in {"await_photo", "await_caption", "await_link", "edit_caption", "edit_photo", "edit_link"})
+def handle_post_builder_steps(m):
+    if not check_user_access(m):
+        return
+    state = POST_BUILDER_STATE.get(m.chat.id)
+    if not state:
+        return
+    step = state.get("step")
+    raw = m.text.strip()
+    is_skip = (raw == POST_SKIP_BTN)
+
+    if step == "await_photo":
+        if is_skip:
+            state["post"]["photo"] = ""
+        elif raw.startswith(("http://", "https://")):
+            state["post"]["photo"] = raw
+        else:
+            bot.send_message(m.chat.id, "⚠️ أرسل صورة مباشرة أو رابط صورة يبدأ بـ http، أو اضغط <b>⏭️ تخطي هذه الخطوة</b>.", parse_mode="HTML")
+            return
+        state["step"] = "await_caption"
+        bot.send_message(
+            m.chat.id,
+            "3️⃣ أرسل الآن <b>نص المنشور</b> (أو اضغط تخطي):",
+            parse_mode="HTML",
+            reply_markup=build_post_step_reply_keyboard(allow_skip=True)
+        )
+        return
+
+    if step == "await_caption":
+        state["post"]["caption"] = "" if is_skip else m.text
+        state["step"] = "await_link"
+        bot.send_message(
+            m.chat.id,
+            "4️⃣ أرسل الآن <b>الرابط</b> المراد دمجه مع المنشور (أو اضغط تخطي):",
+            parse_mode="HTML",
+            reply_markup=build_post_step_reply_keyboard(allow_skip=True)
+        )
+        return
+
+    if step == "await_link":
+        state["post"]["link"] = "" if is_skip else raw
+        state["step"] = "ready"
+        bot.send_message(m.chat.id, "✅ تم دمج المنشور بنجاح!", reply_markup=build_post_maker_reply_keyboard())
+        send_post_preview(m.chat.id, state["post"], is_saved=False)
+        return
+
+    if step == "edit_caption":
+        state["post"]["caption"] = m.text
+        state["step"] = "ready"
+        if state.get("is_saved"):
+            state["post"] = save_user_post_item(m.chat.id, state["post"])
+        bot.send_message(m.chat.id, "✅ تم تعديل النص!", reply_markup=build_post_maker_reply_keyboard())
+        send_post_preview(m.chat.id, state["post"], is_saved=state.get("is_saved", False))
+        return
+
+    if step == "edit_photo":
+        if not raw.startswith(("http://", "https://")):
+            bot.send_message(m.chat.id, "⚠️ أرسل صورة مباشرة أو رابط صورة يبدأ بـ http.")
+            return
+        state["post"]["photo"] = raw
+        state["step"] = "ready"
+        if state.get("is_saved"):
+            state["post"] = save_user_post_item(m.chat.id, state["post"])
+        bot.send_message(m.chat.id, "✅ تم تعديل الصورة!", reply_markup=build_post_maker_reply_keyboard())
+        send_post_preview(m.chat.id, state["post"], is_saved=state.get("is_saved", False))
+        return
+
+    if step == "edit_link":
+        state["post"]["link"] = raw
+        state["step"] = "ready"
+        if state.get("is_saved"):
+            state["post"] = save_user_post_item(m.chat.id, state["post"])
+        bot.send_message(m.chat.id, "✅ تم تعديل الرابط!", reply_markup=build_post_maker_reply_keyboard())
+        send_post_preview(m.chat.id, state["post"], is_saved=state.get("is_saved", False))
+        return
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_ADMIN_EDIT)
 def handle_pending_text_edits(m):
