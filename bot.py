@@ -41,7 +41,6 @@ POST_SKIP_BTN = "⏭️ تخطي هذه الخطوة"
 POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
 
 WELCOME_BTN_DEV = "👨🏻‍🔧 مراسلة المطور"
-WELCOME_BTN_VIP = "🔱 اشتراك نسخة مدفوعة VIP 🔱"
 WELCOME_BTN_REQ_ACTIVATE_VIP = "🔱طلب او تفعيل النسخة VIP 🔱"
 SUB_BTN_LOCKED = "🔱طلب او تفعيل النسخة VIP 🔱"
 SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع", "vip", "VIP", "تفعيل", "طلب تفعيل"}
@@ -441,7 +440,6 @@ def build_welcome_inline_keyboard():
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(
         InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL),
-        InlineKeyboardButton(WELCOME_BTN_VIP, callback_data="vip_info_btn"),
         InlineKeyboardButton(WELCOME_BTN_REQ_ACTIVATE_VIP, callback_data="vip_request_activate")
     )
     return kb
@@ -471,11 +469,11 @@ def send_subscription_reply(chat_id):
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
 
 @bot.callback_query_handler(func=lambda call: call.data in {
-    "vip_info_btn", "vip_request_activate",
+    "vip_request_activate",
     "vip_pay_paypal", "vip_pay_redotpay", "vip_pay_baridimob", "vip_pay_flexi"
 })
 def callback_welcome_vip_buttons(call):
-    if call.data in {"vip_info_btn", "vip_request_activate"}:
+    if call.data == "vip_request_activate":
         bot.answer_callback_query(call.id, WELCOME_BTN_REQ_ACTIVATE_VIP)
         send_subscription_reply(call.message.chat.id)
         return
