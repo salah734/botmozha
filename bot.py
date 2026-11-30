@@ -5,7 +5,7 @@ import base64
 import threading
 import requests
 from datetime import datetime
-from flask import Flask, request, render_template_string, redirect
+from flask import Flask, request, render_template_string, redirect, send_from_directory
 import telebot
 from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 
@@ -41,7 +41,7 @@ def save_users(users):
 # ================= المنصات (روابط فيديو MP4) =================
 PLATFORMS = {
     "facebook":  {"name": "فيسبوك",    "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "video": "https://cdn.pixabay.com/video/2023/10/09/184533-874270310_large.mp4", "real_url": "https://m.facebook.com"},
-    "instagram": {"name": "إنستغرام",  "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "video": "/Neon_gradients_and_light_waves_4b71bb85.mp4", "real_url": "https://www.instagram.com"},
+    "instagram": {"name": "إنستغرام",  "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "video": "/video/instagram_bg.mp4", "real_url": "https://www.instagram.com"},
     "snapchat":  {"name": "سناب شات",  "emoji": "👻", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "video": "https://cdn.pixabay.com/video/2023/10/09/184533-874270310_large.mp4", "real_url": "https://web.snapchat.com"},
     "telegram":  {"name": "تيليجرام",   "emoji": "✈️", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "video": "https://cdn.pixabay.com/video/2023/10/09/184533-874270310_large.mp4", "real_url": "https://web.telegram.org"},
     "tiktok":    {"name": "تيك توك",   "emoji": "🎵", "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "video": "https://cdn.pixabay.com/video/2023/10/09/184533-874270310_large.mp4", "real_url": "https://www.tiktok.com"},
@@ -215,6 +215,17 @@ def callback_shorten(call):
 
 
 # ================= الصفحات =================
+@app.route("/video/instagram_bg.mp4")
+def serve_ig_video():
+    for fname in ["Neon_gradients_and_light_waves_4b71bb85.mp4", "instagram_bg.mp4"]:
+        if os.path.exists(fname):
+            return send_from_directory(".", fname, mimetype="video/mp4")
+        static_path = os.path.join("static", fname)
+        if os.path.exists(static_path):
+            return send_from_directory("static", fname, mimetype="video/mp4")
+    return "Video not found", 404
+
+
 @app.route("/p/<platform>")
 def show_platform(platform):
     if platform not in PLATFORMS:
