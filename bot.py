@@ -74,7 +74,7 @@ DEFAULT_PLATFORMS = {
     "tiktok": {"name": "تيك توك", "emoji": "🎵", "color": "#fe2c55", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #25f4ee 0%, transparent 52%), radial-gradient(circle at 80% 35%, #fe2c55 0%, transparent 55%), radial-gradient(circle at 50% 85%, #ff0050 0%, #09090d 100%)", "real_url": "https://www.tiktok.com"},
     "whatsapp": {"name": "واتساب", "emoji": "💚", "color": "#25d366", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "bg_blur": "radial-gradient(circle at 20% 25%, #25d366 0%, transparent 55%), radial-gradient(circle at 80% 30%, #128c7e 0%, transparent 55%), radial-gradient(circle at 50% 85%, #075e54 0%, #051411 100%)", "real_url": "https://web.whatsapp.com"},
     "twitter": {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #1da1f2 0%, transparent 55%), radial-gradient(circle at 78% 35%, #71c9f8 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0d47a1 0%, #07111e 100%)", "real_url": "https://twitter.com"},
-    "youtube": {"name": "يوتيوب", "emoji": "▶️", "color": "#ff0000", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #ff0000 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff5e3a 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a0000 0%, #140505 100%)", "real_url": "https://m.youtube.com"},
+    "youtube": {"name": "يوتيوب", "emoji": "▶️", "color": "#ff0000", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #ff0000 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff5e3a 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a0000 0%, #140505 100%)", "real_url": "https://m.youtube"},
     "linkedin": {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "bg_blur": "radial-gradient(circle at 25% 25%, #0a66c2 0%, transparent 55%), radial-gradient(circle at 80% 35%, #378fe9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #063566 0%, #050d17 100%)", "real_url": "https://www.linkedin.com"},
     "pinterest": {"name": "بنترست", "emoji": "📍", "color": "#e60023", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "bg_blur": "radial-gradient(circle at 25% 25%, #e60023 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff4d6d 0%, transparent 55%), radial-gradient(circle at 50% 85%, #780012 0%, #140407 100%)", "real_url": "https://www.pinterest.com"},
     "google": {"name": "جوجل", "emoji": "🔍", "color": "#4285f4", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #4285f4 0%, transparent 48%), radial-gradient(circle at 80% 25%, #ea4335 0%, transparent 48%), radial-gradient(circle at 75% 80%, #fbbc05 0%, transparent 50%), radial-gradient(circle at 25% 80%, #34a853 0%, #0b101b 100%)", "real_url": "https://accounts.google.com"}
@@ -351,13 +351,23 @@ def decode_payload(t):
         return None
 
 def shorten_url(url):
+    # محاولة سريعة عبر is.gd
     try:
-        res = requests.get(f"https://tinyurl.com/api-create.php?url={url}", timeout=5)
-        if res.status_code == 200:
-            return res.text
+        res = requests.get("https://is.gd/create.php", params={"format": "simple", "url": url}, timeout=3)
+        if res.status_code == 200 and res.text.strip().startswith("http"):
+            return res.text.strip()
     except Exception:
         pass
-    return url
+
+    # بديل سريع عبر TinyURL
+    try:
+        res = requests.get("https://tinyurl.com/api-create.php", params={"url": url}, timeout=3)
+        if res.status_code == 200 and res.text.strip().startswith("http"):
+            return res.text.strip()
+    except Exception:
+        pass
+
+    return None
 
 def build_link_message(page, chat_id, all_items=None):
     if all_items is None:
@@ -822,15 +832,39 @@ def callback_shorten(call):
     if not check_user_access(call, is_callback=True):
         return
     _, _, _, all_items = get_runtime_data()
-    bot.answer_callback_query(call.id, "⏳ جاري الاختصار...")
     page = call.data.replace("short_", "")
     if page not in all_items:
+        bot.answer_callback_query(call.id, "❌ الهدف غير موجود.")
         return
+
+    try:
+        bot.answer_callback_query(call.id, "⏳ جاري اختصار الرابط...")
+    except Exception:
+        pass
+
     token = encode_payload(page, call.message.chat.id)
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
     short_link = shorten_url(long_link)
-    bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text=f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧 ]</b>\n\n{all_items[page]['emoji']} الهدف: <b>{all_items[page]['name']}</b>\n\n🔗 <code>{short_link}</code>", parse_mode="HTML", reply_markup=None)
+
+    if not short_link:
+        bot.send_message(
+            call.message.chat.id,
+            f"⚠️ تعذّر اختصار الرابط حالياً (قد تكون خدمة الاختصار بطيئة أو محجوبة). استخدم الرابط المباشر:\n🔗 <code>{long_link}</code>",
+            parse_mode="HTML"
+        )
+        return
+
+    kb = InlineKeyboardMarkup()
+    kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_link))
+
+    bot.edit_message_text(
+        chat_id=call.message.chat.id,
+        message_id=call.message.message_id,
+        text=f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧 ]</b>\n\n{all_items[page]['emoji']} الهدف: <b>{all_items[page]['name']}</b>\n\n🔗 <code>{short_link}</code>",
+        parse_mode="HTML",
+        reply_markup=kb
+    )
 
 # ================= الصفحات =================
 @app.route("/")
