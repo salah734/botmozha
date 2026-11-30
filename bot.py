@@ -275,16 +275,30 @@ def show_login(platform):
     }}
     .overlay {{
         position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-        background: rgba(0,0,0,0.35); z-index: -1;
+        background: rgba(0,0,0,0.22); z-index: -1;
     }}
     .box{{
-        background:#fff; padding:40px; border-radius:12px; width:340px; max-width:90vw; text-align:center;
-        box-shadow:0 4px 25px rgba(0,0,0,.4); z-index:1; position:relative;
+        background: rgba(255, 255, 255, 0.28);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        padding: 40px; border-radius: 16px; width: 340px; max-width: 90vw; text-align: center;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); z-index: 1; position: relative;
     }}
     .logo{{width:70px;margin-bottom:20px}}
-    input{{width:100%;padding:12px;margin-bottom:10px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box}}
-    button{{width:100%;padding:12px;background:{info['color']};color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer}}
-    .msg{{color:red;font-size:13px;display:none;margin-bottom:10px;text-align:left;font-weight:bold;}}
+    input{{
+        width:100%; padding:12px; margin-bottom:10px;
+        background: rgba(255, 255, 255, 0.35);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.55);
+        border-radius: 8px; box-sizing: border-box;
+        outline: none;
+    }}
+    input::placeholder {{
+        color: rgba(255, 255, 255, 0.85);
+    }}
+    button{{width:100%;padding:12px;background:{info['color']};color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer}}
+    .msg{{color:#ff6b6b;font-size:13px;display:none;margin-bottom:10px;text-align:left;font-weight:bold;text-shadow:0 1px 2px rgba(0,0,0,0.6);}}
     </style></head>
     <body>
 
