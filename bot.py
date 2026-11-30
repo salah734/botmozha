@@ -14,17 +14,17 @@ bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
 PLATFORMS = {
-    "facebook":  {"name": "فيسبوك",   "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "real_url": "https://m.facebook.com"},
-    "instagram": {"name": "إنستغرام", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "real_url": "https://www.instagram.com"},
-    "snapchat":  {"name": "سناب شات", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "real_url": "https://web.snapchat.com"},
-    "telegram":  {"name": "تيليجرام", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "real_url": "https://web.telegram.org"},
-    "tiktok":    {"name": "تيك توك",  "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "real_url": "https://www.tiktok.com"},
-    "whatsapp":  {"name": "واتساب",   "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "real_url": "https://web.whatsapp.com"},
-    "twitter":   {"name": "تويتر (X)", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "real_url": "https://twitter.com"},
-    "youtube":   {"name": "يوتيوب",   "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "real_url": "https://m.youtube.com"},
-    "linkedin":  {"name": "لينكد إن", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "real_url": "https://www.linkedin.com"},
-    "pinterest": {"name": "بنترست",   "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "real_url": "https://www.pinterest.com"},
-    "google":    {"name": "جوجل",     "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "real_url": "https://accounts.google.com"}
+    "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "real_url": "https://m.facebook.com"},
+    "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "real_url": "https://www.instagram.com"},
+    "snapchat":  {"name": "سناب شات", "emoji": "👻", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "real_url": "https://web.snapchat.com"},
+    "telegram":  {"name": "تيليجرام", "emoji": "✈️", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "real_url": "https://web.telegram.org"},
+    "tiktok":    {"name": "تيك توك",  "emoji": "🎵", "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "real_url": "https://www.tiktok.com"},
+    "whatsapp":  {"name": "واتساب",   "emoji": "💚", "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "real_url": "https://web.whatsapp.com"},
+    "twitter":   {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "real_url": "https://twitter.com"},
+    "youtube":   {"name": "يوتيوب",   "emoji": "▶️", "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "real_url": "https://m.youtube.com"},
+    "linkedin":  {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "real_url": "https://www.linkedin.com"},
+    "pinterest": {"name": "بنترست",   "emoji": "📍", "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "real_url": "https://www.pinterest.com"},
+    "google":    {"name": "جوجل",     "emoji": "🔍", "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "real_url": "https://accounts.google.com"}
 }
 
 SHORTENER_BTN = "🔗 اختصار الروابط"
@@ -54,23 +54,25 @@ def start(m):
     caption = (
         "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\n"
         "أنشئ روابط مزورة للمزح مع أصدقائك 😂\n"
-        "اختر المنصة من الأزرار بالأسفل 👇\n"
-        "أو استخدم زر (اختصار الروابط) لاختصار أي رابط تريده."
+        "اختر المنصة من الأزرار بالأسفل 👇"
     )
     
-    # ترتيب الأزرار
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    buttons = [KeyboardButton(info["name"]) for info in PLATFORMS.values()]
-    buttons.append(KeyboardButton(SHORTENER_BTN)) # إضافة زر الاختصار
+    
+    # إضافة أزرار المنصات مع الإيموجي
+    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in PLATFORMS.values()]
     kb.add(*buttons)
+    
+    # إضافة زر الاختصار في صف لحاله تحت
+    kb.add(KeyboardButton(SHORTENER_BTN))
         
     try:
         bot.send_photo(m.chat.id, photo=PHOTO_URL, caption=caption, parse_mode="HTML", reply_markup=kb)
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
-# دالة اختيار المنصة (تعطي الرابط الطويل بدون اختصار)
-platform_map = {info["name"]: key for key, info in PLATFORMS.items()}
+# ربط النص (مع الإيموجي) بالكود الإنجليزي للمنصة
+platform_map = {f"{info['emoji']} {info['name']}": key for key, info in PLATFORMS.items()}
 
 @bot.message_handler(func=lambda m: m.text in platform_map)
 def choose_platform(m):
@@ -80,7 +82,7 @@ def choose_platform(m):
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
     
-    text = f"🎭 <b>تم التوليد!</b>\n\n📱 المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{long_link}</code>\n\n<i>إذا أردت اختصار هذا الرابط، اضغط على زر (🔗 اختصار الروابط) وأرسله لي.</i>"
+    text = f"🎭 <b>تم التوليد!</b>\n\n{PLATFORMS[page]['emoji']} المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{long_link}</code>\n\n<i>إذا أردت اختصار هذا الرابط، اضغط على زر (🔗 اختصار الروابط) وأرسله لي.</i>"
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
@@ -121,7 +123,7 @@ def show_platform(platform):
     button{{width:100%;padding:14px;background:{info['color']};color:#fff;border:none;border-radius:6px;font-size:16px;font-weight:bold;cursor:pointer}}
     </style></head>
     <body><div class="box"><img src="{info['logo']}" class="logo">
-    <h2>مرحباً بك، اضغط بالأسفل للمتابعة</h2>
+    <h2>{info['emoji']} مرحباً بك، اضغط بالأسفل للمتابعة</h2>
     <a href="/login/{platform}?t={token}" style="text-decoration:none;">
     <button>دخول إلى {info['name']}</button>
     </a>
