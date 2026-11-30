@@ -70,13 +70,11 @@ def start(m):
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
-# دالة الاستقبال (تتجاهل الإيموجي وتقرأ اسم المنصة)
 @bot.message_handler(func=lambda m: any(info["name"] in m.text for info in PLATFORMS.values()))
 def choose_platform(m):
     if m.chat.id != YOUR_ID:
         return
 
-    # نبحث عن المنصة اللي اسمها موجود في النص
     page = next((key for key, info in PLATFORMS.items() if info["name"] in m.text), None)
     if not page:
         return
@@ -90,7 +88,8 @@ def choose_platform(m):
     
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
-    kb.add(InlineKeyboardButton("✂️ اختصار الرابط", callback_data=f"short_{page}_{token}"))
+    # هنا السر: نمرر اسم المنصة بس في الزر
+    kb.add(InlineKeyboardButton("✂️ اختصار الرابط", callback_data=f"short_{page}"))
     
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
 
@@ -103,7 +102,10 @@ def callback_shorten(call):
 
     bot.answer_callback_query(call.id, "⏳ جاري الاختصار...")
     
-    _, page, token = call.data.split("_", 2)
+    # نستخرج اسم المنصة، ونولد التوكن من جديد
+    page = call.data.replace("short_", "")
+    token = encode_payload(page, call.message.chat.id)
+    
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
     
