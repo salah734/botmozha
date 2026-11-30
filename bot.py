@@ -20,6 +20,7 @@ SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b
 
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
+MAIN_ADMIN_BTN = "⚙️ لوحة التحكم"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
 
@@ -288,9 +289,11 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
         worker.start()
 
 # ================= الكيبوردات والقوائم =================
-def build_main_reply_keyboard():
+def build_main_reply_keyboard(chat_id=None):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
+    if chat_id == YOUR_ID:
+        kb.row(KeyboardButton(MAIN_ADMIN_BTN))
     return kb
 
 def build_platforms_reply_keyboard(platforms):
@@ -424,7 +427,7 @@ def build_admin_inline_keyboard(cfg):
 def send_admin_panel(chat_id):
     cfg, _, _, _ = get_runtime_data()
     btn_status = "ظاهر ✅" if cfg.get("show_index_logo_button", True) else "مخفي 🙈"
-    text = f"⚙️ <b>لوحة التحكم الكاملة</b>\n\nيمكنك التحكم بحالة البوت من الكيبورد بالأسفل، أو تعديل إعدادات البوت والروابط والصور من الأزرار التالية 👇\n\n• زر تغيير صورة الإندكس: <b>{btn_status}</b>"
+    text = f"⚙️ <b>لوحة التحكم</b>\n\n• زر تغيير صورة الإندكس: <b>{btn_status}</b>"
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
 
 def check_user_access(m, is_callback=False):
@@ -441,10 +444,10 @@ def check_user_access(m, is_callback=False):
     return False
 
 # ================= لوحة التحكم =================
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم"] and m.from_user and m.from_user.id == YOUR_ID)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم", MAIN_ADMIN_BTN] and m.from_user and m.from_user.id == YOUR_ID)
 def control_panel(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-    bot.send_message(m.chat.id, "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت والإشعارات من الأزرار بالأسفل 👇", parse_mode="HTML", reply_markup=build_admin_reply_keyboard())
+    bot.send_message(m.chat.id, "⚙️ <b>لوحة التحكم</b>", parse_mode="HTML", reply_markup=build_admin_reply_keyboard())
     send_admin_panel(m.chat.id)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
@@ -501,7 +504,7 @@ def callback_admin_actions(call):
     if data == "adm_back":
         PENDING_ADMIN_EDIT.pop(chat_id, None)
         bot.answer_callback_query(call.id, "↩️ العودة")
-        bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="⚙️ <b>لوحة التحكم الكاملة</b>\n\nاختر القسم لتعديله 👇", parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
+        bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="⚙️ <b>لوحة التحكم</b>\n\nاختر القسم لتعديله 👇", parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
         return
 
     if data == "adm_set_welcome_photo":
@@ -644,16 +647,16 @@ def start(m):
 
     cfg, _, _, _ = get_runtime_data()
     try:
-        bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard())
+        bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
     except Exception:
-        bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard())
+        bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
 def back_to_main_menu(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
     if not check_user_access(m):
         return
-    bot.send_message(m.chat.id, "🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇", parse_mode="HTML", reply_markup=build_main_reply_keyboard())
+    bot.send_message(m.chat.id, "🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇", parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_PLATFORMS_BTN)
 def show_platforms_submenu(m):
