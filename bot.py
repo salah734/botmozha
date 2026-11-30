@@ -70,15 +70,17 @@ def start(m):
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
-# ربط النص بالكود الإنجليزي
-platform_map = {f"{info['emoji']} {info['name']}": key for key, info in PLATFORMS.items()}
-
-@bot.message_handler(func=lambda m: m.text in platform_map)
+# هذا هو السر: نتحقق من وجود اسم المنصة في النص، بغض النظر عن الإيموجي
+@bot.message_handler(func=lambda m: any(info["name"] in m.text for info in PLATFORMS.values()))
 def choose_platform(m):
     if m.chat.id != YOUR_ID:
         return
 
-    page = platform_map[m.text]
+    # نبحث عن المنصة اللي اسمها موجود في النص
+    page = next((key for key, info in PLATFORMS.items() if info["name"] in m.text), None)
+    if not page:
+        return
+
     token = encode_payload(page, m.chat.id)
     
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
