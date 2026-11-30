@@ -4,6 +4,7 @@ import json
 import time
 import copy
 import base64
+import random
 import threading
 import requests
 from datetime import datetime
@@ -16,8 +17,12 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7
 YOUR_ID = 1299049275
 IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True
-INDEXES_BUTTON_LABEL = "🎮 إندكسات الاختراق"
 SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b.jpg"
+
+MAIN_PLATFORMS_BTN = "🌐 المنصات"
+MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
+MAIN_HACK_TOOLS_BTN = "💻 أدوات القرصنة"
+BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -112,6 +117,12 @@ GAME_PACKAGES = {
     )
 }
 
+DECOY_TEMPLATES = [
+    "شوف هذا التقرير السريع قبل ما يقفل الرابط: {url}",
+    "تأكيد دخول الجلسة من هنا مباشرة: {url}",
+    "رابط الوصول السريع للتحقق اليومي: {url}"
+]
+
 DEFAULT_WELCOME_PHOTO = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
 DEFAULT_WELCOME_CAPTION = (
     "💀 <b>[ 𝗦𝗬𝗦𝗧𝗘𝗠 // 𝗚𝗛𝗢𝗦𝗧 𝗟𝗜𝗡𝗞 ]</b> 💀\n"
@@ -120,7 +131,7 @@ DEFAULT_WELCOME_CAPTION = (
     "🕸️ إنشاء واجهات دخول مزيّفة للمنصات والإندكسات بدقة متناهية، مع توجيه المدخلات عبر مسار مشفّر مباشرة إلى وجهتك المحددة.\n\n"
     "📡 <code>0x52 0x45 0x41 0x44 0x59 ➔ 0x45 0x58 0x45 0x43</code>\n"
     "🧬 هذا يوزري للتواصل المباشر: @salahhakers\n"
-    "🛡️ اختر الهدف أو ادخل إلى <b>إندكسات الاختراق</b> من لوحة الأوامر بالأسفل لبدء التوليد 👇"
+    "🛡️ اختر القسم المناسب من لوحة الأوامر بالأسفل لبدء العمل 👇"
 )
 
 def build_default_config():
@@ -283,20 +294,40 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
         ACTIVE_BROADCASTS[job_key] = worker
         worker.start()
 
-# ================= واجهات الكيبورد والقوائم =================
-def build_main_reply_keyboard(platforms):
+# ================= الكيبوردات المقسّمة =================
+def build_main_reply_keyboard():
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    platform_buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
-    for i in range(0, len(platform_buttons), 2):
-        kb.row(*platform_buttons[i:i + 2])
-    kb.row(KeyboardButton(INDEXES_BUTTON_LABEL))
+    kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
+    kb.row(KeyboardButton(MAIN_HACK_TOOLS_BTN))
+    return kb
+
+def build_platforms_reply_keyboard(platforms):
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
+    for i in range(0, len(buttons), 2):
+        kb.row(*buttons[i:i + 2])
+    kb.row(KeyboardButton(BACK_MAIN_BTN))
+    return kb
+
+def build_indexes_reply_keyboard(indexes):
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in indexes.values()]
+    for i in range(0, len(buttons), 2):
+        kb.row(*buttons[i:i + 2])
+    kb.row(KeyboardButton(BACK_MAIN_BTN))
+    return kb
+
+def build_hack_tools_reply_keyboard():
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    kb.row(KeyboardButton("🎲 صيد عشوائي"), KeyboardButton("🎭 تمويه رابط"))
+    kb.row(KeyboardButton("🔎 فحص توجيه رابط"), KeyboardButton(BACK_MAIN_BTN))
     return kb
 
 def build_admin_reply_keyboard():
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت"))
     kb.row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات"))
-    kb.row(KeyboardButton("📢 إشعار جماعي"))
+    kb.row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(BACK_MAIN_BTN))
     return kb
 
 def build_indexes_inline_keyboard(indexes, show_logo_btn=True, prefix="genidx_"):
@@ -408,6 +439,19 @@ def send_admin_panel(chat_id):
     btn_status = "ظاهر ✅" if cfg.get("show_index_logo_button", True) else "مخفي 🙈"
     text = f"⚙️ <b>لوحة التحكم الكاملة</b>\n\nيمكنك التحكم بحالة البوت من الكيبورد بالأسفل، أو تعديل إعدادات البوت والروابط والصور من الأزرار التالية 👇\n\n• زر تغيير صورة الإندكس: <b>{btn_status}</b>"
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
+
+def check_user_access(m, is_callback=False):
+    if m.chat.id == YOUR_ID or BOT_MODE == "open":
+        return True
+    msg = "⛔ عذراً، البوت مغلق حالياً لأمر طارئ." if BOT_MODE == "locked" else "🚧 عذراً، البوت في وضع الصيانة."
+    if is_callback:
+        try:
+            bot.answer_callback_query(m.id, msg)
+        except Exception:
+            pass
+    else:
+        bot.send_message(m.chat.id, msg)
+    return False
 
 # ================= لوحة التحكم =================
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم"] and m.from_user and m.from_user.id == YOUR_ID)
@@ -591,7 +635,7 @@ def callback_admin_actions(call):
             bot.send_message(chat_id, "🖼️ أرسل الشعار.")
         return
 
-# ================= أوامر البوت الأساسية =================
+# ================= أوامر البوت الأساسية والتنقل =================
 @bot.message_handler(commands=["start"])
 def start(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
@@ -608,37 +652,80 @@ def start(m):
         except Exception:
             pass
 
-    if m.chat.id != YOUR_ID:
-        if BOT_MODE == "locked":
-            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً لأمر طارئ.")
-            return
-        elif BOT_MODE == "maintenance":
-            bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة.")
-            return
+    if not check_user_access(m):
+        return
 
-    cfg, platforms, _, _ = get_runtime_data()
+    cfg, _, _, _ = get_runtime_data()
     try:
-        bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(platforms))
+        bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard())
     except Exception:
-        bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard(platforms))
+        bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_main_reply_keyboard())
 
-@bot.message_handler(func=lambda m: bool(m.text) and "إندكسات" in m.text)
-def show_indexes_menu(m):
-    if m.chat.id != YOUR_ID:
-        if BOT_MODE == "locked":
-            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً لأمر طارئ.")
-            return
-        elif BOT_MODE == "maintenance":
-            bot.send_message(m.chat.id, "🚧 البوت في وضع الصيانة.")
-            return
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
+def back_to_main_menu(m):
+    PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    if not check_user_access(m):
+        return
+    bot.send_message(m.chat.id, "🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇", parse_mode="HTML", reply_markup=build_main_reply_keyboard())
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_PLATFORMS_BTN)
+def show_platforms_submenu(m):
+    if not check_user_access(m):
+        return
+    _, platforms, _, _ = get_runtime_data()
+    bot.send_message(m.chat.id, "🌐 <b>قائمة المنصات</b>\n\nاختر المنصة لتوليد رابطها 👇", parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms))
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_INDEXES_BTN)
+def show_indexes_submenu(m):
+    if not check_user_access(m):
+        return
     cfg, _, indexes, _ = get_runtime_data()
+    bot.send_message(m.chat.id, "🎮 <b>قائمة إندكسات الاختراق</b>\n\nاختر اللعبة من الكيبورد أو من القائمة السريعة 👇", parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes))
     kb = build_indexes_inline_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), prefix="genidx_")
-    bot.send_message(m.chat.id, "🎮 <b>قسم إندكسات الاختراق الرسمية (صفحات الشحن)</b>\n\nاختر اللعبة:", parse_mode="HTML", reply_markup=kb)
+    bot.send_message(m.chat.id, "⚡ <b>توليد سريع وتخصيص الشعار:</b>", parse_mode="HTML", reply_markup=kb)
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_HACK_TOOLS_BTN)
+def show_hack_tools_submenu(m):
+    if not check_user_access(m):
+        return
+    bot.send_message(
+        m.chat.id,
+        "💻 <b>قسم أدوات القرصنة</b>\n\n"
+        "• <b>🎲 صيد عشوائي:</b> يولّد رابط منصة أو إندكس عشوائي فوراً.\n"
+        "• <b>🎭 تمويه رابط:</b> يولّد نصاً تمويهياً جاهزاً مع الرابط.\n"
+        "• <b>🔎 فحص توجيه رابط:</b> يفحص رابطاً ويعرض مساره وحالة استجابته.",
+        parse_mode="HTML",
+        reply_markup=build_hack_tools_reply_keyboard()
+    )
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🎲 صيد عشوائي")
+def random_target_link(m):
+    if not check_user_access(m):
+        return
+    _, _, _, all_items = get_runtime_data()
+    if not all_items:
+        return
+    page = random.choice(list(all_items.keys()))
+    text, kb = build_link_message(page, m.chat.id, all_items=all_items)
+    bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🎭 تمويه رابط")
+def prompt_decoy_link(m):
+    if not check_user_access(m):
+        return
+    PENDING_ADMIN_EDIT[m.chat.id] = {"action": "decoy_wrap"}
+    bot.send_message(m.chat.id, "🎭 أرسل الرابط الذي تريد صياغة نص تمويهي له:", parse_mode="HTML")
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🔎 فحص توجيه رابط")
+def prompt_inspect_link(m):
+    if not check_user_access(m):
+        return
+    PENDING_ADMIN_EDIT[m.chat.id] = {"action": "inspect_url"}
+    bot.send_message(m.chat.id, "🔎 أرسل الرابط لفحص حالة التوجيه الخاصة به:", parse_mode="HTML")
 
 @bot.callback_query_handler(func=lambda call: call.data == "picklogo_menu")
 def callback_pick_logo_menu(call):
-    if call.message.chat.id != YOUR_ID and BOT_MODE != "open":
-        bot.answer_callback_query(call.id, "⛔ غير متاح.")
+    if not check_user_access(call, is_callback=True):
         return
     bot.answer_callback_query(call.id, "🖼️ اختر")
     _, _, indexes, _ = get_runtime_data()
@@ -647,8 +734,7 @@ def callback_pick_logo_menu(call):
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("setlogo_"))
 def callback_set_logo_target(call):
-    if call.message.chat.id != YOUR_ID and BOT_MODE != "open":
-        bot.answer_callback_query(call.id, "⛔ غير متاح.")
+    if not check_user_access(call, is_callback=True):
         return
     _, _, indexes, _ = get_runtime_data()
     idx_key = call.data.replace("setlogo_", "")
@@ -661,7 +747,7 @@ def callback_set_logo_target(call):
 
 @bot.message_handler(content_types=["photo"])
 def handle_photo_uploads(m):
-    if m.chat.id != YOUR_ID and BOT_MODE != "open":
+    if not check_user_access(m):
         return
     pending = PENDING_ADMIN_EDIT.get(m.chat.id)
     if not pending:
@@ -692,13 +778,8 @@ def handle_photo_uploads(m):
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("genidx_"))
 def callback_generate_index(call):
-    if call.message.chat.id != YOUR_ID:
-        if BOT_MODE == "locked":
-            bot.answer_callback_query(call.id, "⛔ مغلق لأمر طارئ.")
-            return
-        elif BOT_MODE == "maintenance":
-            bot.answer_callback_query(call.id, "🚧 صيانة.")
-            return
+    if not check_user_access(call, is_callback=True):
+        return
     _, _, indexes, all_items = get_runtime_data()
     page = call.data.replace("genidx_", "")
     if page not in indexes:
@@ -710,11 +791,39 @@ def callback_generate_index(call):
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_ADMIN_EDIT)
 def handle_pending_text_edits(m):
+    pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
+    action = pending.get("action")
+
+    if action == "decoy_wrap":
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        if not raw_text.startswith(("http://", "https://")):
+            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً يبدأ بـ http:// أو https://.", parse_mode="HTML")
+            return
+        wrapped = random.choice(DECOY_TEMPLATES).format(url=raw_text)
+        bot.send_message(m.chat.id, f"🎭 <b>نص تمويه جاهز للنسخ:</b>\n\n<code>{wrapped}</code>", parse_mode="HTML")
+        return
+
+    if action == "inspect_url":
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        if not raw_text.startswith(("http://", "https://")):
+            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً يبدأ بـ http:// أو https://.", parse_mode="HTML")
+            return
+        try:
+            resp = requests.get(raw_text, timeout=6, allow_redirects=True)
+            bot.send_message(
+                m.chat.id,
+                f"🔎 <b>نتيجة الفحص:</b>\n\n• الحالة: <b>{resp.status_code}</b>\n• الوجهة النهائية: <code>{resp.url}</code>",
+                parse_mode="HTML"
+            )
+        except Exception as e:
+            bot.send_message(m.chat.id, f"⚠️ تعذر فحص الرابط: <code>{e}</code>", parse_mode="HTML")
+        return
+
     if m.chat.id != YOUR_ID:
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         return
-    pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
-    action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
+
+    target, cfg, platforms, indexes, _ = pending.get("target"), *get_runtime_data()
     if action == "custom_broadcast":
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         start_broadcast_async(m.chat.id, m.text, "📢 <b>إشعار جماعي للمستخدمين</b>", job_key="custom_broadcast")
@@ -779,13 +888,8 @@ def handle_pending_text_edits(m):
 
 @bot.message_handler(func=lambda m: bool(m.text))
 def choose_platform(m):
-    if m.chat.id != YOUR_ID:
-        if BOT_MODE == "locked":
-            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً لأمر طارئ.")
-            return
-        elif BOT_MODE == "maintenance":
-            bot.send_message(m.chat.id, "🚧 البوت في وضع الصيانة.")
-            return
+    if not check_user_access(m):
+        return
     _, _, _, all_items = get_runtime_data()
     page = next((key for key, info in all_items.items() if info["name"] in m.text), None)
     if not page:
@@ -795,13 +899,8 @@ def choose_platform(m):
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("short_"))
 def callback_shorten(call):
-    if call.message.chat.id != YOUR_ID:
-        if BOT_MODE == "locked":
-            bot.answer_callback_query(call.id, "⛔ مغلق لأمر طارئ.")
-            return
-        elif BOT_MODE == "maintenance":
-            bot.answer_callback_query(call.id, "🚧 صيانة.")
-            return
+    if not check_user_access(call, is_callback=True):
+        return
     _, _, _, all_items = get_runtime_data()
     bot.answer_callback_query(call.id, "⏳ جاري الاختصار...")
     page = call.data.replace("short_", "")
