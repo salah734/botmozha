@@ -1,6 +1,7 @@
 # language: Python, file: bot_server.py, runtime: Python 3, target: Flask + pyTelegramBotAPI
 import os
 import json
+import time
 import base64
 import threading
 import requests
@@ -40,7 +41,7 @@ def save_users(users):
 
 # ================= المنصات (خلفية ضبابية بلون كل منصة) =================
 PLATFORMS = {
-    "facebook":  {
+    "facebook": {
         "name": "فيسبوك", "emoji": "📘", "color": "#1877f2",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg",
         "bg_blur": "radial-gradient(circle at 20% 20%, #1877f2 0%, transparent 55%), radial-gradient(circle at 80% 30%, #00c6ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a2a66 0%, #070d1a 100%)",
@@ -52,43 +53,43 @@ PLATFORMS = {
         "bg_blur": "radial-gradient(circle at 18% 22%, #feda75 0%, transparent 50%), radial-gradient(circle at 55% 30%, #fa7e1e 0%, transparent 52%), radial-gradient(circle at 80% 45%, #d62976 0%, transparent 55%), radial-gradient(circle at 35% 85%, #962fbf 0%, #14071f 100%)",
         "real_url": "https://www.instagram.com"
     },
-    "snapchat":  {
+    "snapchat": {
         "name": "سناب شات", "emoji": "👻", "color": "#d4b800",
         "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg",
         "bg_blur": "radial-gradient(circle at 25% 25%, #fffc00 0%, transparent 55%), radial-gradient(circle at 78% 35%, #ffe600 0%, transparent 55%), radial-gradient(circle at 50% 85%, #b89b00 0%, #1c1803 100%)",
         "real_url": "https://web.snapchat.com"
     },
-    "telegram":  {
+    "telegram": {
         "name": "تيليجرام", "emoji": "✈️", "color": "#0088cc",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg",
         "bg_blur": "radial-gradient(circle at 22% 25%, #2aabee 0%, transparent 55%), radial-gradient(circle at 80% 30%, #229ed9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0b4f75 0%, #06141f 100%)",
         "real_url": "https://web.telegram.org"
     },
-    "tiktok":    {
+    "tiktok": {
         "name": "تيك توك", "emoji": "🎵", "color": "#fe2c55",
         "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg",
         "bg_blur": "radial-gradient(circle at 22% 25%, #25f4ee 0%, transparent 52%), radial-gradient(circle at 80% 35%, #fe2c55 0%, transparent 55%), radial-gradient(circle at 50% 85%, #ff0050 0%, #09090d 100%)",
         "real_url": "https://www.tiktok.com"
     },
-    "whatsapp":  {
+    "whatsapp": {
         "name": "واتساب", "emoji": "💚", "color": "#25d366",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg",
         "bg_blur": "radial-gradient(circle at 20% 25%, #25d366 0%, transparent 55%), radial-gradient(circle at 80% 30%, #128c7e 0%, transparent 55%), radial-gradient(circle at 50% 85%, #075e54 0%, #051411 100%)",
         "real_url": "https://web.whatsapp.com"
     },
-    "twitter":   {
+    "twitter": {
         "name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg",
         "bg_blur": "radial-gradient(circle at 25% 25%, #1da1f2 0%, transparent 55%), radial-gradient(circle at 78% 35%, #71c9f8 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0d47a1 0%, #07111e 100%)",
         "real_url": "https://twitter.com"
     },
-    "youtube":   {
+    "youtube": {
         "name": "يوتيوب", "emoji": "▶️", "color": "#ff0000",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg",
         "bg_blur": "radial-gradient(circle at 25% 25%, #ff0000 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff5e3a 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a0000 0%, #140505 100%)",
         "real_url": "https://m.youtube.com"
     },
-    "linkedin":  {
+    "linkedin": {
         "name": "لينكد إن", "emoji": "💼", "color": "#0a66c2",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png",
         "bg_blur": "radial-gradient(circle at 25% 25%, #0a66c2 0%, transparent 55%), radial-gradient(circle at 80% 35%, #378fe9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #063566 0%, #050d17 100%)",
@@ -100,7 +101,7 @@ PLATFORMS = {
         "bg_blur": "radial-gradient(circle at 25% 25%, #e60023 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff4d6d 0%, transparent 55%), radial-gradient(circle at 50% 85%, #780012 0%, #140407 100%)",
         "real_url": "https://www.pinterest.com"
     },
-    "google":    {
+    "google": {
         "name": "جوجل", "emoji": "🔍", "color": "#4285f4",
         "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg",
         "bg_blur": "radial-gradient(circle at 20% 20%, #4285f4 0%, transparent 48%), radial-gradient(circle at 80% 25%, #ea4335 0%, transparent 48%), radial-gradient(circle at 75% 80%, #fbbc05 0%, transparent 50%), radial-gradient(circle at 25% 80%, #34a853 0%, #0b101b 100%)",
@@ -515,9 +516,20 @@ p {{ color: #666; font-size: 14px; margin: 0; }}
 
 def start_polling():
     try:
-        bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
-    except Exception as e:
-        print(f"Polling error: {e}")
+        bot.remove_webhook()
+    except Exception:
+        pass
+    time.sleep(1.5)
+    while True:
+        try:
+            bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+        except Exception as e:
+            err_str = str(e)
+            print(f"Polling error: {err_str}")
+            if "409" in err_str or "Conflict" in err_str:
+                time.sleep(5)
+            else:
+                time.sleep(3)
 
 
 threading.Thread(target=start_polling, daemon=True).start()
