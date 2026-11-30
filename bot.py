@@ -275,22 +275,22 @@ def show_login(platform):
     }}
     .overlay {{
         position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-        background: rgba(0,0,0,0.22); z-index: -1;
+        background: rgba(0,0,0,0.12); z-index: -1;
     }}
     .box{{
-        background: rgba(255, 255, 255, 0.28);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.45);
+        background: rgba(255, 255, 255, 0.10);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        border: 1px solid rgba(255, 255, 255, 0.35);
         padding: 40px; border-radius: 16px; width: 340px; max-width: 90vw; text-align: center;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); z-index: 1; position: relative;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25); z-index: 1; position: relative;
     }}
     .logo{{width:70px;margin-bottom:20px}}
     input{{
         width:100%; padding:12px; margin-bottom:10px;
-        background: rgba(255, 255, 255, 0.35);
+        background: rgba(255, 255, 255, 0.12);
         color: #fff;
-        border: 1px solid rgba(255, 255, 255, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.45);
         border-radius: 8px; box-sizing: border-box;
         outline: none;
     }}
