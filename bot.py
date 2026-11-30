@@ -16,7 +16,7 @@ bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
 BOT_MODE = "open"
-USERS_DB = {}  # قاعدة البيانات في الذاكرة (عشان ما تنحفظ في الجوال)
+USERS_DB = {}  # قاعدة البيانات في الذاكرة (ما تنحفظ في الجوال)
 
 PLATFORMS = {
     "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "real_url": "https://m.facebook.com"},
@@ -51,7 +51,8 @@ def shorten_url(url):
     return url
 
 # ================= لوحة التحكم والأزرار =================
-@bot.message_handler(func=lambda m: m.text == "⚙️ لوحة التحكم" and m.chat.id == YOUR_ID)
+# السر هنا: يشتغل بكلمة "لوحة التحكم" أو "التحكم"
+@bot.message_handler(func=lambda m: m.text in ["لوحة التحكم", "التحكم"] and m.chat.id == YOUR_ID)
 def control_panel(m):
     text = "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت من الأزرار بالأسفل 👇"
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
@@ -65,7 +66,6 @@ def show_stats(m):
     text = f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد الأشخاص الذين دخلوا البوت: <b>{count}</b>"
     bot.send_message(m.chat.id, text, parse_mode="HTML")
 
-@bot.message_handler(commands=["lock"])
 @bot.message_handler(func=lambda m: m.text == "🔒 قفل البوت" and m.chat.id == YOUR_ID)
 def lock_bot(m):
     global BOT_MODE
@@ -73,7 +73,6 @@ def lock_bot(m):
         BOT_MODE = "locked"
         bot.send_message(m.chat.id, "🔒 تم قفل البوت. الآن لا يمكن لأحد استخدامه غيرك.")
 
-@bot.message_handler(commands=["maintenance"])
 @bot.message_handler(func=lambda m: m.text == "🚧 وضع الصيانة" and m.chat.id == YOUR_ID)
 def maintenance_bot(m):
     global BOT_MODE
@@ -81,7 +80,6 @@ def maintenance_bot(m):
         BOT_MODE = "maintenance"
         bot.send_message(m.chat.id, "🚧 تم تفعيل وضع الصيانة. الآن البوت يظهر للجميع كأنه في صيانة.")
 
-@bot.message_handler(commands=["unlock"])
 @bot.message_handler(func=lambda m: m.text == "🔓 فتح البوت" and m.chat.id == YOUR_ID)
 def unlock_bot(m):
     global BOT_MODE
@@ -100,10 +98,9 @@ def start(m):
             bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة حالياً. يرجى المحاولة لاحقاً.")
             return
 
-    # --- قسم الإشعارات والإحصائيات ---
+    # قسم الإشعارات والإحصائيات
     user_id_str = str(m.chat.id)
 
-    # إذا كان شخص جديد، سجل بياناته وأرسل لك إشعار
     if user_id_str not in USERS_DB and m.chat.id != YOUR_ID:
         USERS_DB[user_id_str] = {
             "name": m.from_user.first_name,
@@ -119,7 +116,6 @@ def start(m):
         )
         try: bot.send_message(YOUR_ID, notify_msg, parse_mode="HTML")
         except: pass
-    # ---------------------------------
 
     PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     caption = "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\nأنشئ روابط مزورة للمزح مع أصدقائك 😂\nاختر المنصة من الأزرار بالأسفل 👇"
@@ -132,13 +128,6 @@ def start(m):
         bot.send_photo(m.chat.id, photo=PHOTO_URL, caption=caption, parse_mode="HTML", reply_markup=kb)
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
-
-@bot.message_handler(commands=["panel"])
-def show_panel_btn(m):
-    if m.chat.id == YOUR_ID:
-        kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=1)
-        kb.add(KeyboardButton("⚙️ لوحة التحكم"))
-        bot.send_message(m.chat.id, "تم تفعيل زر لوحة التحكم.", reply_markup=kb)
 
 @bot.message_handler(func=lambda m: any(info["name"] in m.text for info in PLATFORMS.values()))
 def choose_platform(m):
