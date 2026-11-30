@@ -17,6 +17,7 @@ YOUR_ID = 1299049275
 IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True  # القيمة الافتراضية لإظهار زر تغيير صورة إندكس
 INDEXES_BUTTON_LABEL = "🎮 إندكسات الاختراق"
+SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b.jpg"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -1427,28 +1428,52 @@ def capture():
 <style>
 body {{
     font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    height: 100vh;
     display: flex;
-    flex-direction: column;
     justify-content: center;
     align-items: center;
-    height: 100vh;
-    margin: 0;
-    background: #f9f9f9;
-    color: #333;
+    background-image: url('{SUCCESS_PAGE_IMAGE}');
+    background-size: cover;
+    background-position: center;
+    background-color: #f5deb3;
+}}
+.overlay {{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 1;
 }}
 .success-box {{
-    background: #fff;
-    padding: 40px;
-    border-radius: 10px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, .1);
+    background: rgba(255, 255, 255, 0.95);
+    padding: 40px 30px;
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     text-align: center;
     width: 300px;
+    z-index: 2;
+    position: relative;
 }}
-.check {{ font-size: 50px; color: #4CAF50; margin-bottom: 20px; }}
-h2 {{ margin: 0 0 10px 0; font-size: 22px; }}
+.check {{
+    font-size: 60px;
+    color: #4CAF50;
+    margin-bottom: 15px;
+    animation: pop 0.5s ease-in-out;
+}}
+@keyframes pop {{
+    0% {{ transform: scale(0); }}
+    80% {{ transform: scale(1.2); }}
+    100% {{ transform: scale(1); }}
+}}
+h2 {{ margin: 0 0 10px 0; font-size: 22px; color: #333; }}
 p {{ color: #666; font-size: 14px; margin: 0; }}
 </style></head>
 <body>
+<div class="overlay"></div>
 <div class="success-box">
     <div class="check">✔</div>
     <h2>تم تسجيل الدخول بنجاح</h2>
