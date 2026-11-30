@@ -34,30 +34,19 @@ def save_users(users):
     except Exception as e:
         print(f"Error saving users: {e}")
 
-# ================= المنصات (خلفيات GIF متحركة خاصة بكل منصة) =================
+# ================= المنصات (مع ألوان الخلفية المتحركة) =================
 PLATFORMS = {
-    # خلفية فيسبوك: ألوان زرقاء متدرجة
-    "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "cover": "https://media.giphy.com/media/l0HlvtIPzPdt2usKs/giphy.gif", "real_url": "https://m.facebook.com"},
-    # خلفية إنستغرام: ألوان إنستغرام المتدرجة
-    "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "cover": "https://media.giphy.com/media/3o7TKu8zvZJv0eY0ZW/giphy.gif", "real_url": "https://www.instagram.com"},
-    # خلفية سناب شات: أصفر
-    "snapchat":  {"name": "سناب شات", "emoji": "👻", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "cover": "https://media.giphy.com/media/xUOwGdPq2Xy0oBq2Xu/giphy.gif", "real_url": "https://web.snapchat.com"},
-    # خلفية تيليجرام: أزرق سماوي
-    "telegram":  {"name": "تيليجرام", "emoji": "✈️", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "cover": "https://media.giphy.com/media/26tn33aiTi1jkl6H6/giphy.gif", "real_url": "https://web.telegram.org"},
-    # خلفية تيك توك: أسود وردي
-    "tiktok":    {"name": "تيك توك",  "emoji": "🎵", "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "cover": "https://media.giphy.com/media/RbDKaczqWovIugyJmW/giphy.gif", "real_url": "https://www.tiktok.com"},
-    # خلفية واتساب: أخضر
-    "whatsapp":  {"name": "واتساب",   "emoji": "💚", "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "cover": "https://media.giphy.com/media/3o6ZsYm5gVwGZ5w5yE/giphy.gif", "real_url": "https://web.whatsapp.com"},
-    # خلفية تويتر: أزرق
-    "twitter":   {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "cover": "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif", "real_url": "https://twitter.com"},
-    # خلفية يوتيوب: أحمر
-    "youtube":   {"name": "يوتيوب",   "emoji": "▶️", "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "cover": "https://media.giphy.com/media/3o7TKu8zvZJv0eY0ZW/giphy.gif", "real_url": "https://m.youtube.com"},
-    # خلفية لينكد إن: أزرق
-    "linkedin":  {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "cover": "https://media.giphy.com/media/l0HlvtIPzPdt2usKs/giphy.gif", "real_url": "https://www.linkedin.com"},
-    # خلفية بنترست: أحمر
-    "pinterest": {"name": "بنترست",   "emoji": "📍", "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "cover": "https://media.giphy.com/media/3o7TKu8zvZJv0eY0ZW/giphy.gif", "real_url": "https://www.pinterest.com"},
-    # خلفية جوجل: ألوان جوجل
-    "google":    {"name": "جوجل",     "emoji": "🔍", "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "cover": "https://media.giphy.com/media/26tn33aiTi1jkl6H6/giphy.gif", "real_url": "https://accounts.google.com"}
+    "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "c1": "#1877f2", "c2": "#0a58ca", "c3": "#0d6efd", "real_url": "https://m.facebook.com"},
+    "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "c1": "#833ab4", "c2": "#fd1d1d", "c3": "#fcb045", "real_url": "https://www.instagram.com"},
+    "snapchat":  {"name": "سناب شات", "emoji": "👻", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "c1": "#fffc00", "c2": "#ffd700", "c3": "#ffea00", "real_url": "https://web.snapchat.com"},
+    "telegram":  {"name": "تيليجرام", "emoji": "✈️", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "c1": "#0088cc", "c2": "#005f8f", "c3": "#00a2e8", "real_url": "https://web.telegram.org"},
+    "tiktok":    {"name": "تيك توك",  "emoji": "🎵", "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "c1": "#000000", "c2": "#fe2c55", "c3": "#25f4ee", "real_url": "https://www.tiktok.com"},
+    "whatsapp":  {"name": "واتساب",   "emoji": "💚", "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "c1": "#25d366", "c2": "#128c7e", "c3": "#075e54", "real_url": "https://web.whatsapp.com"},
+    "twitter":   {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "c1": "#1da1f2", "c2": "#0d8ddb", "c3": "#000000", "real_url": "https://twitter.com"},
+    "youtube":   {"name": "يوتيوب",   "emoji": "▶️", "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "c1": "#ff0000", "c2": "#cc0000", "c3": "#990000", "real_url": "https://m.youtube.com"},
+    "linkedin":  {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "c1": "#0a66c2", "c2": "#004182", "c3": "#0077b5", "real_url": "https://www.linkedin.com"},
+    "pinterest": {"name": "بنترست",   "emoji": "📍", "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "c1": "#e60023", "c2": "#bd081c", "c3": "#ad081b", "real_url": "https://www.pinterest.com"},
+    "google":    {"name": "جوجل",     "emoji": "🔍", "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "c1": "#4285f4", "c2": "#ea4335", "c3": "#fbbc05", "real_url": "https://accounts.google.com"}
 }
 
 # ================= كود البوت =================
@@ -78,7 +67,7 @@ def shorten_url(url):
         pass
     return url
 
-# ================= لوحة التحكم والأزرار =================
+# ================= لوحة التحكم =================
 @bot.message_handler(func=lambda m: m.text in ["لوحة التحكم", "التحكم"] and m.chat.id == YOUR_ID)
 def control_panel(m):
     text = "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت من الأزرار بالأسفل 👇"
@@ -229,22 +218,26 @@ def show_login(platform):
     info = PLATFORMS[platform]
     token = request.args.get("t", "")
     
-    # هنا الخلفية المتحركة الخاصة بكل منصة
+    # هنا حركة الألوان المتدرجة المتحركة
     html = f"""
     <html dir="ltr"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
     <style>
     body{{
         font-family:Arial,sans-serif; margin:0; padding:0; height:100vh;
-        /* صورة الـ GIF كخلفية */
-        background-image: url('{info['cover']}');
-        background-size: cover; 
-        background-position: center;
+        /* الألوان المتدرجة المتحركة */
+        background: linear-gradient(-45deg, {info['c1']}, {info['c2']}, {info['c3']}, {info['c1']});
+        background-size: 400% 400%;
+        animation: gradientBG 10s ease infinite;
         display:flex; justify-content:center; align-items:center;
+    }}
+    @keyframes gradientBG {{
+        0% {{ background-position: 0% 50%; }}
+        50% {{ background-position: 100% 50%; }}
+        100% {{ background-position: 0% 50%; }}
     }}
     .overlay{{
         position:absolute; top:0; left:0; width:100%; height:100%;
-        /* تعتيم بسيط جداً عشان الصورة تبين */
-        background: rgba(0,0,0,0.3); backdrop-filter: blur(2px); z-index:1;
+        background: rgba(0,0,0,0.2); z-index:1;
     }}
     .box{{
         background:#fff; padding:40px; border-radius:12px; width:340px; text-align:center;
