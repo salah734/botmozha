@@ -117,7 +117,7 @@ INDEXES = {
         "emoji": "🔥",
         "color": "#ff6a00",
         "reward": "💎 شحن جواهر فري فاير المجانية",
-        "logo": "https://upload.wikimedia.org/wikipedia/en/c/c5/Free_Fire_logo.png",
+        "logo": "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg",
         "bg_blur": "radial-gradient(circle at 20% 20%, #ff6a00 0%, transparent 55%), radial-gradient(circle at 80% 30%, #ffb300 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a2400 0%, #140803 100%)",
         "real_url": "https://reward.ff.garena.com"
     },
@@ -127,7 +127,7 @@ INDEXES = {
         "emoji": "🎯",
         "color": "#f59e0b",
         "reward": "🪙 شحن شدات ببجي موبايل (UC)",
-        "logo": "https://upload.wikimedia.org/wikipedia/en/4/44/PUBG_Mobile_logo.png",
+        "logo": "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg",
         "bg_blur": "radial-gradient(circle at 22% 25%, #f59e0b 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ea580c 0%, transparent 55%), radial-gradient(circle at 50% 85%, #451a03 0%, #0d0a06 100%)",
         "real_url": "https://www.midasbuy.com"
     },
@@ -137,7 +137,7 @@ INDEXES = {
         "emoji": "🎲",
         "color": "#8b5cf6",
         "reward": "💎 شحن ألماس وذهب يلا لودو",
-        "logo": "https://play-lh.googleusercontent.com/3f_5_7o7mX5c9w3qQ2b2p5v3k9j1l4m6n8o0p2q4r6s8t0u2v4w6x8y0z2a4b6c8",
+        "logo": "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg",
         "bg_blur": "radial-gradient(circle at 22% 25%, #8b5cf6 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ec4899 0%, transparent 55%), radial-gradient(circle at 50% 85%, #3b0764 0%, #0b0514 100%)",
         "real_url": "https://www.yallaludo.com"
     },
@@ -147,7 +147,7 @@ INDEXES = {
         "emoji": "🎱",
         "color": "#10b981",
         "reward": "💰 شحن كوينز ونقاط بلياردو",
-        "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Billiard_ball_8.svg/512px-Billiard_ball_8.svg.png",
+        "logo": "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg",
         "bg_blur": "radial-gradient(circle at 22% 25%, #10b981 0%, transparent 55%), radial-gradient(circle at 80% 35%, #059669 0%, transparent 55%), radial-gradient(circle at 50% 85%, #064e3b 0%, #04120e 100%)",
         "real_url": "https://8ballpool.com"
     }
@@ -194,6 +194,16 @@ def build_link_message(page, chat_id):
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
     kb.add(InlineKeyboardButton("✂️ اختصار الرابط", callback_data=f"short_{page}"))
     return text, kb
+
+
+def render_badge_html(info):
+    return (
+        f"<div class='badge-wrap' style='background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.35);'>"
+        f"<img src=\"{info['logo']}\" class='logo' "
+        f"onerror=\"this.style.display='none';document.getElementById('fbEmoji').style.display='inline-block';\">"
+        f"<span id='fbEmoji' style='display:none;font-size:44px;line-height:1;'>{info['emoji']}</span>"
+        f"</div>"
+    )
 
 
 # ================= لوحة التحكم =================
@@ -404,6 +414,8 @@ def show_platform(platform):
         headline = f"{info['emoji']} مرحباً بك، اضغط بالأسفل للمتابعة"
         btn_text = f"دخول إلى {info['name']}"
 
+    badge_html = render_badge_html(info)
+
     return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
 <style>
@@ -431,7 +443,17 @@ body {{
     text-align: center;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }}
-.logo {{ width: 82px; height: 82px; object-fit: contain; margin-bottom: 20px; border-radius: 16px; }}
+.badge-wrap {{
+    width: 86px;
+    height: 86px;
+    margin: 0 auto 20px auto;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}}
+.logo {{ width: 78px; height: 78px; object-fit: cover; border-radius: 14px; }}
 h2 {{ font-size: 18px; color: #fff; margin-bottom: 28px; line-height: 1.6; text-shadow: 0 1px 4px rgba(0,0,0,0.5); }}
 button {{
     width: 100%;
@@ -448,7 +470,7 @@ button {{
 </style></head>
 <body>
 <div class="box">
-    <img src="{info['logo']}" class="logo">
+    {badge_html}
     <h2>{headline}</h2>
     <a href="/login/{platform}?t={token}" style="text-decoration:none;">
         <button>{btn_text}</button>
@@ -470,6 +492,8 @@ def show_login(platform):
         f"</p>"
         if platform in INDEXES else ""
     )
+
+    badge_html = render_badge_html(info)
 
     return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
@@ -523,7 +547,17 @@ body {{
     z-index: 1;
     position: relative;
 }}
-.logo {{ width: 72px; height: 72px; object-fit: contain; margin-bottom: 16px; border-radius: 14px; }}
+.badge-wrap {{
+    width: 78px;
+    height: 78px;
+    margin: 0 auto 16px auto;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}}
+.logo {{ width: 70px; height: 70px; object-fit: cover; border-radius: 12px; }}
 input {{
     width: 100%;
     padding: 12px;
@@ -562,7 +596,7 @@ button {{
 <div class="blur-bg"></div>
 <div class="overlay"></div>
 <div class="box">
-    <img src="{info['logo']}" class="logo">
+    {badge_html}
     {top_note}
     <form method="POST" action="/capture" onsubmit="return validateForm()">
         <p id="err_user" class="msg">الرجاء إدخال بريد إلكتروني صحيح أو رقم هاتف.</p>
