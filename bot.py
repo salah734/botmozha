@@ -27,6 +27,8 @@ PLATFORMS = {
     "google":    {"name": "جوجل",     "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "real_url": "https://accounts.google.com"}
 }
 
+SHORTENER_BTN = "🔗 اختصار الروابط"
+
 # ================= كود البوت =================
 def encode_payload(page, chat_id):
     data = {"page": page, "chat_id": chat_id, "time": datetime.now().isoformat()}
@@ -52,14 +54,14 @@ def start(m):
     caption = (
         "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\n"
         "أنشئ روابط مزورة للمزح مع أصدقائك 😂\n"
-        "اختر المنصة من الأزرار بالأسفل 👇"
+        "اختر المنصة من الأزرار بالأسفل 👇\n"
+        "أو استخدم زر (اختصار الروابط) لاختصار أي رابط تريده."
     )
     
-    # ترتيب الأزرار في صفوف (كل صف فيه زرين عشان تكون مرتبة)
+    # ترتيب الأزرار
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    
-    # نرتب المنصات
     buttons = [KeyboardButton(info["name"]) for info in PLATFORMS.values()]
+    buttons.append(KeyboardButton(SHORTENER_BTN)) # إضافة زر الاختصار
     kb.add(*buttons)
         
     try:
@@ -67,6 +69,7 @@ def start(m):
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
+# دالة اختيار المنصة (تعطي الرابط الطويل بدون اختصار)
 platform_map = {info["name"]: key for key, info in PLATFORMS.items()}
 
 @bot.message_handler(func=lambda m: m.text in platform_map)
@@ -77,12 +80,29 @@ def choose_platform(m):
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
     
-    msg = bot.send_message(m.chat.id, "⏳ جاري اختصار الرابط...")
-    short_link = shorten_url(long_link)
-    
-    text = f"🎭 <b>تم التوليد!</b>\n\n📱 المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{short_link}</code>"
+    text = f"🎭 <b>تم التوليد!</b>\n\n📱 المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{long_link}</code>\n\n<i>إذا أردت اختصار هذا الرابط، اضغط على زر (🔗 اختصار الروابط) وأرسله لي.</i>"
     kb = InlineKeyboardMarkup()
-    kb.add(InlineKeyboardButton("📋 فتح الرابط", url=short_link))
+    kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
+    bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
+
+# دالة اختصار الروابط
+@bot.message_handler(func=lambda m: m.text == SHORTENER_BTN)
+def ask_for_link(m):
+    msg = bot.send_message(m.chat.id, "✏️ أرسل لي الرابط الذي تريد اختصاره الآن:")
+    bot.register_next_step_handler(msg, do_shorten)
+
+def do_shorten(m):
+    long_url = m.text.strip()
+    if not long_url.startswith("http"):
+        bot.send_message(m.chat.id, "⚠️ الرابط غير صالح. تأكد أنه يبدأ بـ http أو https.")
+        return
+        
+    msg = bot.send_message(m.chat.id, "⏳ جاري الاختصار...")
+    short_url = shorten_url(long_url)
+    
+    text = f"✅ <b>تم الاختصار!</b>\n\n🔗 <code>{short_url}</code>"
+    kb = InlineKeyboardMarkup()
+    kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_url))
     bot.edit_message_text(chat_id=m.chat.id, message_id=msg.message_id, text=text, parse_mode="HTML", reply_markup=kb)
 
 # ================= صفحة الزر الوسيطة =================
