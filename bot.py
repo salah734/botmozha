@@ -15,6 +15,9 @@ YOUR_ID = 1299049275
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
+# متغيرات الحالة
+BOT_MODE = "open"  # open, locked, maintenance
+
 PLATFORMS = {
     "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "real_url": "https://m.facebook.com"},
     "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "real_url": "https://www.instagram.com"},
@@ -47,11 +50,39 @@ def shorten_url(url):
         pass
     return url
 
+# ================= أوامر التحكم =================
+@bot.message_handler(commands=["lock"])
+def lock_bot(m):
+    global BOT_MODE
+    if m.chat.id == YOUR_ID:
+        BOT_MODE = "locked"
+        bot.send_message(m.chat.id, "🔒 تم قفل البوت. الآن لا يمكن لأحد استخدامه غيرك.")
+
+@bot.message_handler(commands=["maintenance"])
+def maintenance_bot(m):
+    global BOT_MODE
+    if m.chat.id == YOUR_ID:
+        BOT_MODE = "maintenance"
+        bot.send_message(m.chat.id, "🚧 تم تفعيل وضع الصيانة. الآن البوت يظهر للجميع كأنه في صيانة.")
+
+@bot.message_handler(commands=["unlock"])
+def unlock_bot(m):
+    global BOT_MODE
+    if m.chat.id == YOUR_ID:
+        BOT_MODE = "open"
+        bot.send_message(m.chat.id, "🔓 تم فتح البوت للجميع. الآن يمكن لأي شخص استخدامه.")
+
+# ================= أوامر البوت الأساسية =================
 @bot.message_handler(commands=["start"])
 def start(m):
+    # التحقق من حالة البوت
     if m.chat.id != YOUR_ID:
-        bot.send_message(m.chat.id, "⛔ عذراً، هذا البوت خاص بصاحبه فقط.")
-        return
+        if BOT_MODE == "locked":
+            bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً من قبل الإدارة.")
+            return
+        elif BOT_MODE == "maintenance":
+            bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة حالياً. يرجى المحاولة لاحقاً.")
+            return
 
     PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     
@@ -72,8 +103,13 @@ def start(m):
 
 @bot.message_handler(func=lambda m: any(info["name"] in m.text for info in PLATFORMS.values()))
 def choose_platform(m):
+    # التحقق من حالة البوت
     if m.chat.id != YOUR_ID:
-        return
+        if BOT_MODE == "locked":
+            return
+        elif BOT_MODE == "maintenance":
+            bot.send_message(m.chat.id, "🚧 البوت في وضع الصيانة.")
+            return
 
     page = next((key for key, info in PLATFORMS.items() if info["name"] in m.text), None)
     if not page:
@@ -88,7 +124,6 @@ def choose_platform(m):
     
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
-    # هنا السر: نمرر اسم المنصة بس في الزر
     kb.add(InlineKeyboardButton("✂️ اختصار الرابط", callback_data=f"short_{page}"))
     
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
@@ -96,13 +131,17 @@ def choose_platform(m):
 # دالة زر الاختصار
 @bot.callback_query_handler(func=lambda call: call.data.startswith("short_"))
 def callback_shorten(call):
+    # التحقق من حالة البوت
     if call.message.chat.id != YOUR_ID:
-        bot.answer_callback_query(call.id, "⛔ هذا البوت خاص بصاحبه فقط.")
-        return
+        if BOT_MODE == "locked":
+            bot.answer_callback_query(call.id, "⛔ البوت مغلق.")
+            return
+        elif BOT_MODE == "maintenance":
+            bot.answer_callback_query(call.id, "🚧 البوت في صيانة.")
+            return
 
     bot.answer_callback_query(call.id, "⏳ جاري الاختصار...")
     
-    # نستخرج اسم المنصة، ونولد التوكن من جديد
     page = call.data.replace("short_", "")
     token = encode_payload(page, call.message.chat.id)
     
