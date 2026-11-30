@@ -15,7 +15,6 @@ YOUR_ID = 1299049275
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
-# متغيرات الحالة
 BOT_MODE = "open"  # open, locked, maintenance
 
 PLATFORMS = {
@@ -50,8 +49,9 @@ def shorten_url(url):
         pass
     return url
 
-# ================= أوامر التحكم =================
+# ================= أوامر التحكم (تشتغل بالكتابة أو بضغط الأزرار) =================
 @bot.message_handler(commands=["lock"])
+@bot.message_handler(func=lambda m: m.text == "🔒 قفل البوت")
 def lock_bot(m):
     global BOT_MODE
     if m.chat.id == YOUR_ID:
@@ -59,6 +59,7 @@ def lock_bot(m):
         bot.send_message(m.chat.id, "🔒 تم قفل البوت. الآن لا يمكن لأحد استخدامه غيرك.")
 
 @bot.message_handler(commands=["maintenance"])
+@bot.message_handler(func=lambda m: m.text == "🚧 وضع الصيانة")
 def maintenance_bot(m):
     global BOT_MODE
     if m.chat.id == YOUR_ID:
@@ -66,6 +67,7 @@ def maintenance_bot(m):
         bot.send_message(m.chat.id, "🚧 تم تفعيل وضع الصيانة. الآن البوت يظهر للجميع كأنه في صيانة.")
 
 @bot.message_handler(commands=["unlock"])
+@bot.message_handler(func=lambda m: m.text == "🔓 فتح البوت")
 def unlock_bot(m):
     global BOT_MODE
     if m.chat.id == YOUR_ID:
@@ -94,6 +96,13 @@ def start(m):
     
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in PLATFORMS.values()]
+    
+    # هنا السر: إذا كان اللي يرسل هو أنت، تطلع أزرار التحكم
+    if m.chat.id == YOUR_ID:
+        buttons.append(KeyboardButton("🔒 قفل البوت"))
+        buttons.append(KeyboardButton("🔓 فتح البوت"))
+        buttons.append(KeyboardButton("🚧 وضع الصيانة"))
+        
     kb.add(*buttons)
         
     try:
@@ -103,7 +112,6 @@ def start(m):
 
 @bot.message_handler(func=lambda m: any(info["name"] in m.text for info in PLATFORMS.values()))
 def choose_platform(m):
-    # التحقق من حالة البوت
     if m.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
             return
@@ -131,7 +139,6 @@ def choose_platform(m):
 # دالة زر الاختصار
 @bot.callback_query_handler(func=lambda call: call.data.startswith("short_"))
 def callback_shorten(call):
-    # التحقق من حالة البوت
     if call.message.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
             bot.answer_callback_query(call.id, "⛔ البوت مغلق.")
