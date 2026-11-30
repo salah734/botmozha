@@ -42,9 +42,9 @@ POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
 
 WELCOME_BTN_DEV = "👨🏻‍🔧 مراسلة المطور"
 WELCOME_BTN_VIP = "🔱 اشتراك نسخة مدفوعة VIP 🔱"
-WELCOME_BTN_SUB_REQ = "💎 طلب تفعيل النسخة المدفوعة 💎"
-SUB_BTN_LOCKED = "🔱 اشتراك نسخة مدفوعة VIP 🔱"
-SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع", "vip", "VIP"}
+WELCOME_BTN_REQ_ACTIVATE_VIP = "🔱طلب او تفعيل النسخة VIP 🔱"
+SUB_BTN_LOCKED = "🔱طلب او تفعيل النسخة VIP 🔱"
+SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع", "vip", "VIP", "تفعيل", "طلب تفعيل"}
 
 VIP_PAY_BTN_PAYPAL = "💳 PayPal"
 VIP_PAY_BTN_REDOTPAY = "🪙 RedotPay"
@@ -245,13 +245,14 @@ def build_vip_payment_keyboard(include_dev=True):
 def send_vip_locked_notice(chat_id, feature_name):
     text = (
         f"<b>🔒 [ صلاحيات النسخة المدفوعة VIP ] 🔒</b>\n\n"
-        f"<b>♠ الميزة المطلوبة: {feature_name}</b>\n"
-        f"<b>⚠️ هذه الصلاحية خاصة بالنسخة المدفوعة VIP ويلزم الاشتراك لتفعيلها على حسابك.</b>\n\n"
-        f"<b>🔱 مثال على صلاحيات النسخة المدفوعة VIP:</b>\n"
-        f"<b>• فتح جميع المنصات وجميع الإندكسات بدون قفل.</b>\n"
-        f"<b>• تغيير صور الإندكسات والشعارات حسب رغبتك.</b>\n"
+        f"<b>♠ الميزة: {feature_name}</b>\n"
+        f"<b>⚠️ هذه الصلاحيات مخفية حالياً ولا تظهر للمستخدم إلا بعد الاشتراك وتفعيلها من طرف الإدارة.</b>\n"
+        f"<b>✨ بمجرد تفعيل صلاحيات VIP لحسابك ستظهر وتُفتح لك مباشرة تلقائياً.</b>\n\n"
+        f"<b>🔱 مثال على صلاحيات الاشتراك VIP عند تفعيلها:</b>\n"
+        f"<b>• ظهور وفتح جميع المنصات وجميع الإندكسات.</b>\n"
+        f"<b>• ظهور وفتح زر تغيير صور الإندكسات والشعارات.</b>\n"
         f"<b>• اختصار الروابط وحفظ المنشورات المدمجة بدون قيود.</b>\n\n"
-        f"<b>💎 اختر وسيلة الدفع بالأسفل للاشتراك وتفعيل الصلاحيات:</b>"
+        f"<b>💎 اختر وسيلة الدفع بالأسفل لطلب أو تفعيل النسخة VIP:</b>"
     )
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
 
@@ -441,40 +442,41 @@ def build_welcome_inline_keyboard():
     kb.add(
         InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL),
         InlineKeyboardButton(WELCOME_BTN_VIP, callback_data="vip_info_btn"),
-        InlineKeyboardButton(WELCOME_BTN_SUB_REQ, callback_data="vip_request_sub")
+        InlineKeyboardButton(WELCOME_BTN_REQ_ACTIVATE_VIP, callback_data="vip_request_activate")
     )
     return kb
 
 def build_locked_inline_keyboard():
     kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, callback_data="vip_info_btn"))
+    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, callback_data="vip_request_activate"))
     return kb
 
 def is_subscription_word(text):
     if not text:
         return False
     cleaned = text.strip().replace("ـ", "").lower()
-    return cleaned in {w.lower() for w in SUB_WORDS} or "اشتراك" in cleaned or "إشتراك" in cleaned
+    return cleaned in {w.lower() for w in SUB_WORDS} or "اشتراك" in cleaned or "إشتراك" in cleaned or "تفعيل" in cleaned
 
 def send_subscription_reply(chat_id):
     text = (
-        "<b>🔱 [ اشتراك النسخة المدفوعة VIP ] 🔱</b>\n\n"
-        "<b>⚠️ صلاحيات النسخة المدفوعة VIP تتطلب اشتراكاً لتفعيلها على حسابك.</b>\n\n"
-        "<b>♠ أمثلة على صلاحيات VIP:</b>\n"
-        "<b>• فتح جميع المنصات والإندكسات المحصورة.</b>\n"
-        "<b>• تغيير صور الإندكسات والشعارات.</b>\n"
+        "<b>🔱 [ اشتراك وطلب تفعيل النسخة VIP ] 🔱</b>\n\n"
+        "<b>⚠️ صلاحيات النسخة المدفوعة VIP مخفية ولا تظهر للمستخدم إلا بعد الاشتراك وتفعيلها من طرف الأدمن.</b>\n"
+        "<b>✅ عند تفعيل الاشتراك لحسابك ستظهر وتُفتح لك الصلاحيات تلقائياً.</b>\n\n"
+        "<b>♠ مثال على صلاحيات VIP عند التفعيل:</b>\n"
+        "<b>• ظهور وفتح جميع المنصات وجميع الإندكسات.</b>\n"
+        "<b>• ظهور وفتح زر تغيير صور الإندكسات والشعارات.</b>\n"
         "<b>• اختصار الروابط وحفظ المنشورات بدون قيود.</b>\n\n"
-        "<b>💎 اختر وسيلة الدفع بالأسفل (أو تواصل مع المطور لتفعيل الصلاحيات):</b>"
+        "<b>💎 اختر وسيلة الدفع بالأسفل لطلب أو تفعيل النسخة VIP:</b>"
     )
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
 
 @bot.callback_query_handler(func=lambda call: call.data in {
-    "vip_info_btn", "vip_request_sub",
+    "vip_info_btn", "vip_request_activate",
     "vip_pay_paypal", "vip_pay_redotpay", "vip_pay_baridimob", "vip_pay_flexi"
 })
 def callback_welcome_vip_buttons(call):
-    if call.data in {"vip_info_btn", "vip_request_sub"}:
-        bot.answer_callback_query(call.id, "🔱 اشتراك النسخة المدفوعة VIP")
+    if call.data in {"vip_info_btn", "vip_request_activate"}:
+        bot.answer_callback_query(call.id, WELCOME_BTN_REQ_ACTIVATE_VIP)
         send_subscription_reply(call.message.chat.id)
         return
 
@@ -489,8 +491,8 @@ def callback_welcome_vip_buttons(call):
     bot.send_message(
         call.message.chat.id,
         f"<b>🔱 [ {btn_label} ] 🔱</b>\n\n"
-        f"<b>⚠️ اخترت: {method_desc} — يلزم إتمام الدفع وتأكيده لتفعيل صلاحيات النسخة المدفوعة VIP على حسابك.</b>\n"
-        f"<b>♠ مثال على الصلاحيات: فتح جميع المنصات والإندكسات، تغيير الصور، والاختصار والحفظ غير المحدود.</b>",
+        f"<b>⚠️ اخترت: {method_desc} — يلزم إتمام الدفع ثم تفعيل صلاحيات النسخة VIP من قبل الأدمن لتظهر وتُفتح على حسابك.</b>\n"
+        f"<b>♠ مثال على الصلاحيات عند التفعيل: ظهور وفتح جميع المنصات والإندكسات، تغيير الصور، والاختصار والحفظ غير المحدود.</b>",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
     )
@@ -621,8 +623,8 @@ def build_platforms_reply_keyboard(platforms, is_vip=False):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     buttons = []
     for key, info in platforms.items():
-        lock_prefix = "" if (is_vip or key in FREE_PLATFORMS) else "🔒 "
-        buttons.append(KeyboardButton(f"{lock_prefix}{info['emoji']} {info['name']}"))
+        if is_vip or key in FREE_PLATFORMS:
+            buttons.append(KeyboardButton(f"{info['emoji']} {info['name']}"))
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
     kb.row(KeyboardButton(SHORTEN_LINKS_BTN))
@@ -633,13 +635,12 @@ def build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=False):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     buttons = []
     for key, info in indexes.items():
-        lock_prefix = "" if (is_vip or key in FREE_INDEXES) else "🔒 "
-        buttons.append(KeyboardButton(f"{lock_prefix}{info['emoji']} {info['name']}"))
+        if is_vip or key in FREE_INDEXES:
+            buttons.append(KeyboardButton(f"{info['emoji']} {info['name']}"))
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
-    if show_logo_btn:
-        logo_prefix = "" if is_vip else "🔱 "
-        kb.row(KeyboardButton(f"{logo_prefix}{CHANGE_INDEX_LOGO_BTN}"))
+    if show_logo_btn and is_vip:
+        kb.row(KeyboardButton(CHANGE_INDEX_LOGO_BTN))
     kb.row(KeyboardButton(BACK_MAIN_BTN))
     return kb
 
@@ -885,10 +886,10 @@ def check_user_access(m, is_callback=False):
         return True
     msg = (
         "<b>⚠️ عذراً، البوت مغلق حالياً لأمر طارئ.</b>\n"
-        "<b>🔱 يمكنك طلب اشتراك النسخة المدفوعة عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>"
+        "<b>🔱 يمكنك طلب أو تفعيل النسخة VIP عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>"
         if BOT_MODE == "locked" else
         "<b>🚧 عذراً، البوت في وضع الصيانة حالياً.</b>\n"
-        "<b>🔱 يمكنك طلب اشتراك النسخة المدفوعة عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>"
+        "<b>🔱 يمكنك طلب أو تفعيل النسخة VIP عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>"
     )
     if is_callback:
         try:
@@ -1433,7 +1434,7 @@ def show_indexes_submenu(m):
         reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), is_vip=is_vip)
     )
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip().lstrip("🔱 ").strip() == CHANGE_INDEX_LOGO_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == CHANGE_INDEX_LOGO_BTN)
 def show_logo_pick_keyboard(m):
     if not check_user_access(m):
         return
@@ -1631,7 +1632,11 @@ def handle_pending_text_edits(m):
         bot.send_message(m.chat.id, f"✅ تم فتح صلاحيات النسخة المدفوعة VIP لـ: {target_desc}", parse_mode="HTML")
         if uid_int:
             try:
-                bot.send_message(uid_int, "<b>🔱 مبروك! تم تفعيل صلاحيات النسخة المدفوعة VIP لحسابك.</b>", parse_mode="HTML")
+                bot.send_message(
+                    uid_int,
+                    "<b>🔱 مبروك! تم تفعيل صلاحيات النسخة المدفوعة VIP لحسابك، والآن ظهرت لك جميع الميزات والصلاحيات تلقائياً.</b>",
+                    parse_mode="HTML"
+                )
             except Exception:
                 pass
         return
