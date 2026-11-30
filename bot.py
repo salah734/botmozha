@@ -19,24 +19,43 @@ app = Flask(__name__)
 
 BOT_MODE = "open"
 USERS_FILE = "users.json"
+INDEX_LOGOS_FILE = "index_logos.json"
+PENDING_LOGO_CHANGE = {}  # {chat_id: index_key}
 
 
-def load_users():
-    if os.path.exists(USERS_FILE):
+def load_json_dict(filepath):
+    if os.path.exists(filepath):
         try:
-            with open(USERS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+            with open(filepath, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
         except Exception:
             return {}
     return {}
 
 
-def save_users(users):
+def save_json_dict(filepath, data):
     try:
-        with open(USERS_FILE, "w", encoding="utf-8") as f:
-            json.dump(users, f, ensure_ascii=False, indent=4)
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=4)
     except Exception as e:
-        print(f"Error saving users: {e}")
+        print(f"Error saving {filepath}: {e}")
+
+
+def load_users():
+    return load_json_dict(USERS_FILE)
+
+
+def save_users(users):
+    save_json_dict(USERS_FILE, users)
+
+
+def load_custom_logos():
+    return load_json_dict(INDEX_LOGOS_FILE)
+
+
+def save_custom_logos(logos):
+    save_json_dict(INDEX_LOGOS_FILE, logos)
 
 
 # ================= المنصات =================
@@ -109,7 +128,7 @@ PLATFORMS = {
     }
 }
 
-# ================= الإندكسات الرسمية (واجهة واضحة غير ضبابية بلون كل لعبة) =================
+# ================= الإندكسات الرسمية =================
 INDEXES = {
     "freefire": {
         "name": "إندكس فري فاير",
@@ -123,7 +142,7 @@ INDEXES = {
         "input_bg": "#261913",
         "input_border": "#5c341e",
         "reward": "💎 شحن جواهر فري فاير الرسمي",
-        "logo": "https://upload.wikimedia.org/wikipedia/commons/5/59/Garena_Free_Fire_logo.png",
+        "logo": "",
         "real_url": "https://reward.ff.garena.com"
     },
     "pubg": {
@@ -138,7 +157,7 @@ INDEXES = {
         "input_bg": "#242118",
         "input_border": "#574923",
         "reward": "🪙 شحن شدات ببجي موبايل الرسمي (UC)",
-        "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/PUBG_Mobile_logo.png",
+        "logo": "",
         "real_url": "https://www.midasbuy.com"
     },
     "yallaludo": {
@@ -153,7 +172,7 @@ INDEXES = {
         "input_bg": "#271342",
         "input_border": "#5b21b6",
         "reward": "💎 شحن ألماس وذهب يلا لودو الرسمي",
-        "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Ludo_board_game.png",
+        "logo": "",
         "real_url": "https://www.yallaludo.com"
     },
     "billiards": {
@@ -168,12 +187,22 @@ INDEXES = {
         "input_bg": "#0e3026",
         "input_border": "#1f6650",
         "reward": "💰 شحن عملات 8Ball Pool بلياردو الرسمي",
-        "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fd/8_ball_icon.svg",
+        "logo": "",
         "real_url": "https://8ballpool.com"
     }
 }
 
 ALL_ITEMS = {**PLATFORMS, **INDEXES}
+
+
+def get_effective_logo(page):
+    info = ALL_ITEMS.get(page, {})
+    if page in INDEXES:
+        custom_logos = load_custom_logos()
+        custom_val = custom_logos.get(page, "").strip()
+        if custom_val:
+            return custom_val
+    return info.get("logo", "").strip()
 
 
 # ================= كود البوت =================
@@ -216,19 +245,33 @@ def build_link_message(page, chat_id):
     return text, kb
 
 
-def render_badge_html(info, is_index=False):
+def render_badge_html(page, info, is_index=False):
     wrap_style = (
         "background:#ffffff;border:2px solid rgba(255,255,255,0.22);box-shadow:0 4px 12px rgba(0,0,0,0.35);"
         if is_index else
         "background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.35);"
     )
-    return (
-        f"<div class='badge-wrap' style='{wrap_style}'>"
-        f"<img src=\"{info['logo']}\" class='logo' "
+    logo_src = get_effective_logo(page)
+    img_tag = (
+        f"<img src=\"{logo_src}\" class='logo' "
         f"onerror=\"this.style.display='none';document.getElementById('fbEmoji').style.display='inline-block';\">"
         f"<span id='fbEmoji' style='display:none;font-size:44px;line-height:1;'>{info['emoji']}</span>"
-        f"</div>"
+        if logo_src else
+        f"<span style='font-size:44px;line-height:1;'>{info['emoji']}</span>"
     )
+    return f"<div class='badge-wrap' style='{wrap_style}'>{img_tag}</div>"
+
+
+def telegram_photo_to_data_uri(photo_list):
+    file_id = photo_list[-1].file_id
+    file_info = bot.get_file(file_id)
+    file_url = f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_info.file_path}"
+    resp = requests.get(file_url, timeout=15)
+    resp.raise_for_status()
+    ext = os.path.splitext(file_info.file_path)[1].lower()
+    mime = "image/png" if ext == ".png" else "image/jpeg"
+    b64 = base64.b64encode(resp.content).decode("utf-8")
+    return f"data:{mime};base64,{b64}"
 
 
 # ================= لوحة التحكم =================
@@ -277,6 +320,7 @@ def unlock_bot(m):
 # ================= أوامر البوت الأساسية =================
 @bot.message_handler(commands=["start"])
 def start(m):
+    PENDING_LOGO_CHANGE.pop(m.chat.id, None)
     if m.chat.id != YOUR_ID:
         if BOT_MODE == "locked":
             bot.send_message(m.chat.id, "⛔ عذراً، البوت مغلق حالياً من قبل الإدارة.")
@@ -332,7 +376,7 @@ def show_indexes_menu(m):
 
     text = (
         "🎮 <b>قسم الإندكسات الرسمية (صفحات الشحن)</b>\n\n"
-        "اختر اللعبة التي تريد توليد رابط شحن لها:\n"
+        "اختر اللعبة التي تريد توليد رابط شحن لها، أو اضغط <b>تغيير صورة إندكس</b> لتخصيص صورة أي لعبة مباشرة:\n"
         "• 🔥 فري فاير\n"
         "• 🎯 ببجي\n"
         "• 🎲 يلا لودو\n"
@@ -343,9 +387,78 @@ def show_indexes_menu(m):
         InlineKeyboardButton("🔥 إندكس فري فاير", callback_data="genidx_freefire"),
         InlineKeyboardButton("🎯 إندكس ببجي", callback_data="genidx_pubg"),
         InlineKeyboardButton("🎲 إندكس يلا لودو", callback_data="genidx_yallaludo"),
-        InlineKeyboardButton("🎱 إندكس 8Ball Pool بلياردو", callback_data="genidx_billiards")
+        InlineKeyboardButton("🎱 إندكس 8Ball Pool بلياردو", callback_data="genidx_billiards"),
+        InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu")
     )
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
+
+
+@bot.callback_query_handler(func=lambda call: call.data == "picklogo_menu")
+def callback_pick_logo_menu(call):
+    if call.message.chat.id != YOUR_ID and BOT_MODE != "open":
+        bot.answer_callback_query(call.id, "⛔ غير متاح حالياً.")
+        return
+
+    bot.answer_callback_query(call.id, "🖼️ اختر الإندكس لتغيير صورته")
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        InlineKeyboardButton("🔥 صورة فري فاير", callback_data="setlogo_freefire"),
+        InlineKeyboardButton("🎯 صورة ببجي", callback_data="setlogo_pubg"),
+        InlineKeyboardButton("🎲 صورة يلا لودو", callback_data="setlogo_yallaludo"),
+        InlineKeyboardButton("🎱 صورة 8Ball Pool بلياردو", callback_data="setlogo_billiards")
+    )
+    bot.send_message(
+        call.message.chat.id,
+        "🖼️ <b>اختر الإندكس الذي تريد تغيير صورته:</b>",
+        parse_mode="HTML",
+        reply_markup=kb
+    )
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith("setlogo_"))
+def callback_set_logo_target(call):
+    if call.message.chat.id != YOUR_ID and BOT_MODE != "open":
+        bot.answer_callback_query(call.id, "⛔ غير متاح حالياً.")
+        return
+
+    idx_key = call.data.replace("setlogo_", "")
+    if idx_key not in INDEXES:
+        bot.answer_callback_query(call.id, "❌ إندكس غير معروف.")
+        return
+
+    PENDING_LOGO_CHANGE[call.message.chat.id] = idx_key
+    info = INDEXES[idx_key]
+    bot.answer_callback_query(call.id, "✅ جاهز لاستقبال الصورة")
+    bot.send_message(
+        call.message.chat.id,
+        f"🖼️ <b>تغيير صورة {info['emoji']} {info['name']}</b>\n\n"
+        f"أرسل الآن <b>الصورة مباشرة</b> في الرسالة التالية (أو أرسل رابط صورة مباشر ينتهي بـ .jpg أو .png).",
+        parse_mode="HTML"
+    )
+
+
+@bot.message_handler(content_types=["photo"])
+def handle_photo_for_index(m):
+    idx_key = PENDING_LOGO_CHANGE.get(m.chat.id)
+    if not idx_key or idx_key not in INDEXES:
+        return
+    if m.chat.id != YOUR_ID and BOT_MODE != "open":
+        return
+
+    try:
+        data_uri = telegram_photo_to_data_uri(m.photo)
+        logos = load_custom_logos()
+        logos[idx_key] = data_uri
+        save_custom_logos(logos)
+        PENDING_LOGO_CHANGE.pop(m.chat.id, None)
+        info = INDEXES[idx_key]
+        bot.send_message(
+            m.chat.id,
+            f"✅ تم تحديث صورة <b>{info['emoji']} {info['name']}</b> بنجاح! ستظهر الآن في صفحة الإندكس.",
+            parse_mode="HTML"
+        )
+    except Exception as e:
+        bot.send_message(m.chat.id, f"❌ تعذر حفظ الصورة: <code>{e}</code>", parse_mode="HTML")
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("genidx_"))
@@ -366,6 +479,33 @@ def callback_generate_index(call):
     bot.answer_callback_query(call.id, "✅ جاري توليد رابط الإندكس...")
     text, kb = build_link_message(page, call.message.chat.id)
     bot.send_message(call.message.chat.id, text, parse_mode="HTML", reply_markup=kb)
+
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_LOGO_CHANGE)
+def handle_text_logo_url(m):
+    idx_key = PENDING_LOGO_CHANGE.get(m.chat.id)
+    if not idx_key or idx_key not in INDEXES:
+        PENDING_LOGO_CHANGE.pop(m.chat.id, None)
+        return
+
+    url = m.text.strip()
+    if url.startswith("http://") or url.startswith("https://"):
+        logos = load_custom_logos()
+        logos[idx_key] = url
+        save_custom_logos(logos)
+        PENDING_LOGO_CHANGE.pop(m.chat.id, None)
+        info = INDEXES[idx_key]
+        bot.send_message(
+            m.chat.id,
+            f"✅ تم تحديث رابط صورة <b>{info['emoji']} {info['name']}</b> بنجاح!",
+            parse_mode="HTML"
+        )
+    else:
+        bot.send_message(
+            m.chat.id,
+            "⚠️ أرسل <b>صورة</b> مباشرة أو رابط صورة صحيح يبدأ بـ <code>https://</code>.",
+            parse_mode="HTML"
+        )
 
 
 @bot.message_handler(func=lambda m: bool(m.text) and any(info["name"] in m.text for info in ALL_ITEMS.values()))
@@ -439,7 +579,7 @@ def show_platform(platform):
             f"<span style='font-size:15px;opacity:0.95;display:inline-block;margin-top:6px;'>للشحن اضغط تسجيل الدخول</span>"
         )
         btn_text = "تسجيل الدخول"
-        badge_html = render_badge_html(info, is_index=True)
+        badge_html = render_badge_html(platform, info, is_index=True)
         return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
 <style>
@@ -475,7 +615,7 @@ body {{
     justify-content: center;
     overflow: hidden;
 }}
-.logo {{ width: 78px; height: 78px; object-fit: contain; border-radius: 12px; }}
+.logo {{ width: 82px; height: 82px; object-fit: cover; border-radius: 14px; }}
 h2 {{ font-size: 18px; color: {info['text_color']}; margin-bottom: 26px; line-height: 1.6; }}
 button {{
     width: 100%;
@@ -500,7 +640,7 @@ button {{
 </div>
 </body></html>"""
 
-    badge_html = render_badge_html(info, is_index=False)
+    badge_html = render_badge_html(platform, info, is_index=False)
     return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
 <style>
@@ -578,7 +718,7 @@ def show_login(platform):
             f"{info['emoji']} {info['reward']} — للـشحن اضغط تسجيل الدخول"
             f"</p>"
         )
-        badge_html = render_badge_html(info, is_index=True)
+        badge_html = render_badge_html(platform, info, is_index=True)
         return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
 <style>
@@ -615,7 +755,7 @@ body {{
     justify-content: center;
     overflow: hidden;
 }}
-.logo {{ width: 70px; height: 70px; object-fit: contain; border-radius: 10px; }}
+.logo {{ width: 74px; height: 74px; object-fit: cover; border-radius: 12px; }}
 input {{
     width: 100%;
     padding: 12px;
@@ -684,7 +824,7 @@ function validateForm() {{
 </script>
 </body></html>"""
 
-    badge_html = render_badge_html(info, is_index=False)
+    badge_html = render_badge_html(platform, info, is_index=False)
     return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
 <style>
