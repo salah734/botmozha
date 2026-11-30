@@ -21,6 +21,12 @@ IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True
 SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b.jpg"
 
+# حدود النسخة المجانية مقابل VIP
+FREE_PLATFORMS = {"facebook", "instagram", "telegram", "whatsapp"}
+FREE_INDEXES = {"freefire"}
+FREE_DAILY_SHORTEN_LIMIT = 5
+FREE_SAVED_POSTS_LIMIT = 3
+
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
 MAIN_POST_MAKER_BTN = "📝 منشئ المنشورات"
@@ -55,6 +61,7 @@ app = Flask(__name__)
 
 USERS_FILE = "users.json"
 VIP_USERS_FILE = "vip_users.json"
+VIP_USAGE_FILE = "vip_usage.json"
 INDEX_LOGOS_FILE = "index_logos.json"
 BOT_CONFIG_FILE = "bot_config.json"
 SAVED_POSTS_FILE = "saved_posts.json"
@@ -187,6 +194,11 @@ def is_vip_user(user_id, username=None):
             return True
     return False
 
+def has_vip_access_for_message(m):
+    uname = m.from_user.username if (m and m.from_user) else None
+    uid = m.chat.id if m and m.chat else 0
+    return is_vip_user(uid, uname)
+
 def list_vip_members():
     vip = load_vip_data()
     lines = []
@@ -198,6 +210,34 @@ def list_vip_members():
         if uid_val is None or str(uid_val) not in vip.get("ids", {}):
             lines.append(f"• 🔗 @{uname_key} | 🆔 غير محدد بعد")
     return lines
+
+def consume_free_shorten_quota(chat_id):
+    today = datetime.now().strftime("%Y-%m-%d")
+    usage = load_json_dict(VIP_USAGE_FILE)
+    uid_str = str(chat_id)
+    user_entry = usage.get(uid_str)
+    if not isinstance(user_entry, dict) or user_entry.get("date") != today:
+        user_entry = {"date": today, "count": 0}
+    if user_entry["count"] >= FREE_DAILY_SHORTEN_LIMIT:
+        return False, 0
+    user_entry["count"] += 1
+    usage[uid_str] = user_entry
+    save_json_dict(VIP_USAGE_FILE, usage)
+    return True, FREE_DAILY_SHORTEN_LIMIT - user_entry["count"]
+
+def send_vip_locked_notice(chat_id, feature_name):
+    text = (
+        f"<b>🔒 [ ميزة حصرية لنسخة VIP المدفوعة ] 🔒</b>\n\n"
+        f"<b>♠ القسم / الميزة: {feature_name}</b>\n"
+        f"<b>🔱 هذه الميزة متاحة لمشتركي النسخة المدفوعة VIP فقط.</b>\n"
+        f"<b>💎 لتفعيل الصلاحيات لحسابك، تواصل مع المطور أو أرسل كلمة <code>اشتراك</code>.</b>"
+    )
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        InlineKeyboardButton(WELCOME_BTN_SUB_REQ, callback_data="vip_request_sub"),
+        InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL)
+    )
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
 
 def load_custom_logos():
     return load_json_dict(INDEX_LOGOS_FILE)
@@ -403,7 +443,10 @@ def is_subscription_word(text):
 def send_subscription_reply(chat_id):
     text = (
         "<b>🔱 [ الاشتراك وتفعيل النسخة المدفوعة VIP ] 🔱</b>\n\n"
-        "<b>♠ للحصول على النسخة المدفوعة وتفعيل الصلاحيات لحسابك، تواصل مباشرة مع المطور:</b>\n"
+        "<b>♠ مميزات النسخة المدفوعة VIP:</b>\n"
+        "<b>• فتح جميع المنصات وجميع الإندكسات.</b>\n"
+        "<b>• تغيير صور الإندكسات + اختصار وحفظ غير محدود.</b>\n\n"
+        "<b>♠ للتفعيل عبر الآيدي أو اليوزر، تواصل مع المطور:</b>\n"
         f"<b>🔗 {DEV_URL}</b>\n"
         f"<b>👤 @{DEV_USERNAME}</b>"
     )
@@ -548,22 +591,29 @@ def build_post_step_reply_keyboard(allow_skip=True):
     kb.row(KeyboardButton(POST_CANCEL_BTN), KeyboardButton(BACK_MAIN_BTN))
     return kb
 
-def build_platforms_reply_keyboard(platforms):
+def build_platforms_reply_keyboard(platforms, is_vip=False):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
+    buttons = []
+    for key, info in platforms.items():
+        lock_prefix = "" if (is_vip or key in FREE_PLATFORMS) else "🔒 "
+        buttons.append(KeyboardButton(f"{lock_prefix}{info['emoji']} {info['name']}"))
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
     kb.row(KeyboardButton(SHORTEN_LINKS_BTN))
     kb.row(KeyboardButton(BACK_MAIN_BTN))
     return kb
 
-def build_indexes_reply_keyboard(indexes, show_logo_btn=True):
+def build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=False):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in indexes.values()]
+    buttons = []
+    for key, info in indexes.items():
+        lock_prefix = "" if (is_vip or key in FREE_INDEXES) else "🔒 "
+        buttons.append(KeyboardButton(f"{lock_prefix}{info['emoji']} {info['name']}"))
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
     if show_logo_btn:
-        kb.row(KeyboardButton(CHANGE_INDEX_LOGO_BTN))
+        logo_prefix = "" if is_vip else "🔱 "
+        kb.row(KeyboardButton(f"{logo_prefix}{CHANGE_INDEX_LOGO_BTN}"))
     kb.row(KeyboardButton(BACK_MAIN_BTN))
     return kb
 
@@ -891,6 +941,13 @@ def callback_post_maker(call):
             post_obj = find_user_post(chat_id, pid)
         if not post_obj:
             bot.answer_callback_query(call.id, "⚠️ انتهت الجلسة، أعد فتح المنشور.")
+            return
+        is_vip = is_vip_user(chat_id, call.from_user.username if call.from_user else None)
+        existing_posts = get_user_posts(chat_id)
+        already_saved = any(p.get("id") == pid for p in existing_posts)
+        if not is_vip and not already_saved and len(existing_posts) >= FREE_SAVED_POSTS_LIMIT:
+            bot.answer_callback_query(call.id, "🔒 حد النسخة المجانية")
+            send_vip_locked_notice(chat_id, f"حفظ أكثر من {FREE_SAVED_POSTS_LIMIT} منشورات")
             return
         saved_obj = save_user_post_item(chat_id, post_obj)
         POST_BUILDER_STATE[chat_id] = {"step": "ready", "post": copy.deepcopy(saved_obj), "is_saved": True}
@@ -1243,12 +1300,14 @@ def open_post_maker_menu(m):
     record_user_activity(m)
     if not check_user_access(m):
         return
+    is_vip = has_vip_access_for_message(m)
     saved_count = len(get_user_posts(m.chat.id))
+    quota_line = "🔱 صلاحية VIP: <b>غير محدود</b>" if is_vip else f"🆓 حد النسخة المجانية: <b>{saved_count}/{FREE_SAVED_POSTS_LIMIT}</b> منشورات محفوظة"
     bot.send_message(
         m.chat.id,
         f"📝 <b>منشئ المنشورات المدمجة</b>\n\n"
         f"ادمج <b>صورة + نص + رابط</b> مع بعض في منشور جاهز لفيسبوك وإنستغرام وتيليجرام، واحفظه لتعديله والرجوع إليه في أي وقت.\n"
-        f"📂 المنشورات المحفوظة حالياً: <b>{saved_count}</b>",
+        f"{quota_line}",
         parse_mode="HTML",
         reply_markup=build_post_maker_reply_keyboard()
     )
@@ -1256,6 +1315,10 @@ def open_post_maker_menu(m):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_NEW_BTN)
 def handle_post_new_btn(m):
     if not check_user_access(m):
+        return
+    is_vip = has_vip_access_for_message(m)
+    if not is_vip and len(get_user_posts(m.chat.id)) >= FREE_SAVED_POSTS_LIMIT:
+        send_vip_locked_notice(m.chat.id, f"منشورات إضافية فوق حد {FREE_SAVED_POSTS_LIMIT}")
         return
     start_new_post_flow(m.chat.id)
 
@@ -1280,12 +1343,27 @@ def show_platforms_submenu(m):
     if not check_user_access(m):
         return
     _, platforms, _, _ = get_runtime_data()
-    bot.send_message(m.chat.id, "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇", parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms))
+    is_vip = has_vip_access_for_message(m)
+    bot.send_message(
+        m.chat.id,
+        "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇",
+        parse_mode="HTML",
+        reply_markup=build_platforms_reply_keyboard(platforms, is_vip=is_vip)
+    )
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == SHORTEN_LINKS_BTN)
 def handle_shorten_menu_button(m):
     if not check_user_access(m):
         return
+    is_vip = has_vip_access_for_message(m)
+    if not is_vip:
+        allowed, remaining = consume_free_shorten_quota(m.chat.id)
+        if not allowed:
+            send_vip_locked_notice(m.chat.id, f"اختصار الروابط (تم استهلاك حد {FREE_DAILY_SHORTEN_LIMIT} روابط اليوم)")
+            return
+    else:
+        remaining = None
+
     last_entry = LAST_GENERATED_LINK.get(m.chat.id)
     if last_entry and last_entry.get("link"):
         wait_msg = bot.send_message(m.chat.id, "⏳ جاري اختصار الرابط...", parse_mode="HTML")
@@ -1300,10 +1378,11 @@ def handle_shorten_menu_button(m):
             return
         kb = InlineKeyboardMarkup()
         kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_link))
+        quota_note = "" if is_vip else f"\n<i>المتبقي اليوم: {remaining}/{FREE_DAILY_SHORTEN_LIMIT}</i>"
         bot.edit_message_text(
             chat_id=m.chat.id,
             message_id=wait_msg.message_id,
-            text=f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧 ]</b>\n\n{last_entry['emoji']} الهدف: <b>{last_entry['name']}</b>\n\n🔗 <code>{short_link}</code>",
+            text=f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧 ]</b>\n\n{last_entry['emoji']} الهدف: <b>{last_entry['name']}</b>\n\n🔗 <code>{short_link}</code>{quota_note}",
             parse_mode="HTML",
             reply_markup=kb
         )
@@ -1320,16 +1399,20 @@ def show_indexes_submenu(m):
     if not check_user_access(m):
         return
     cfg, _, indexes, _ = get_runtime_data()
+    is_vip = has_vip_access_for_message(m)
     bot.send_message(
         m.chat.id,
         "🎮 <b>إندكسات الاختراق</b>\n\nاختر الإندكس من الأزرار بالأسفل 👇",
         parse_mode="HTML",
-        reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True))
+        reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), is_vip=is_vip)
     )
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == CHANGE_INDEX_LOGO_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip().lstrip("🔱 ").strip() == CHANGE_INDEX_LOGO_BTN)
 def show_logo_pick_keyboard(m):
     if not check_user_access(m):
+        return
+    if not has_vip_access_for_message(m):
+        send_vip_locked_notice(m.chat.id, "تغيير صور الإندكسات")
         return
     _, _, indexes, _ = get_runtime_data()
     bot.send_message(
@@ -1343,6 +1426,9 @@ def show_logo_pick_keyboard(m):
 def handle_logo_index_choice(m):
     if not check_user_access(m):
         return
+    if not has_vip_access_for_message(m):
+        send_vip_locked_notice(m.chat.id, "تغيير صور الإندكسات")
+        return
     _, _, indexes, _ = get_runtime_data()
     chosen_short = m.text.strip().replace("🖼️ ", "", 1).strip()
     idx_key = next((key for key, info in indexes.items() if info["short_name"] == chosen_short), None)
@@ -1353,7 +1439,7 @@ def handle_logo_index_choice(m):
         m.chat.id,
         f"🖼️ <b>تغيير صورة {indexes[idx_key]['name']}</b>\n\nأرسل الصورة مباشرة أو رابطها.",
         parse_mode="HTML",
-        reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=True)
+        reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=True)
     )
 
 @bot.message_handler(content_types=["photo"])
@@ -1385,9 +1471,13 @@ def handle_photo_uploads(m):
     if not pending:
         return
     action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
+    if action in {"index_logo", "platform_logo"} and not has_vip_access_for_message(m):
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        send_vip_locked_notice(m.chat.id, "تغيير الصور والشعارات")
+        return
     try:
         saved_value, is_hosted_url = resolve_uploaded_logo(m.photo)
-        if action == "welcome_photo":
+        if action == "welcome_photo" and m.chat.id == YOUR_ID:
             cfg["photo_url"] = saved_value
             save_bot_config(cfg)
             PENDING_ADMIN_EDIT.pop(m.chat.id, None)
@@ -1486,11 +1576,25 @@ def handle_post_builder_steps(m):
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_ADMIN_EDIT)
 def handle_pending_text_edits(m):
+    pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
+    action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
+
+    if action in {"index_logo", "platform_logo"} and has_vip_access_for_message(m):
+        if raw_text.startswith("http"):
+            if action == "index_logo" and target in indexes:
+                cfg["indexes"][target]["logo"] = raw_text
+            elif action == "platform_logo" and target in platforms:
+                cfg["platforms"][target]["logo"] = raw_text
+            save_bot_config(cfg)
+            PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+            bot.send_message(m.chat.id, "✅ تم التحديث!", parse_mode="HTML")
+        else:
+            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً.", parse_mode="HTML")
+        return
+
     if m.chat.id != YOUR_ID:
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         return
-    pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
-    action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
 
     if action == "vip_grant":
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
@@ -1534,24 +1638,6 @@ def handle_pending_text_edits(m):
             bot.send_message(m.chat.id, "✅ تم تحديث الصورة!", parse_mode="HTML")
         else:
             bot.send_message(m.chat.id, "⚠️ أرسل رابطاً صحيحاً.", parse_mode="HTML")
-        return
-    if action == "index_logo" and target in indexes:
-        if raw_text.startswith("http"):
-            cfg["indexes"][target]["logo"] = raw_text
-            save_bot_config(cfg)
-            PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-            bot.send_message(m.chat.id, "✅ تم التحديث!", parse_mode="HTML")
-        else:
-            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً.", parse_mode="HTML")
-        return
-    if action == "platform_logo" and target in platforms:
-        if raw_text.startswith("http"):
-            cfg["platforms"][target]["logo"] = raw_text
-            save_bot_config(cfg)
-            PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-            bot.send_message(m.chat.id, "✅ تم التحديث!", parse_mode="HTML")
-        else:
-            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً.", parse_mode="HTML")
         return
     if action == "index_reward" and target in indexes:
         cfg["indexes"][target]["reward"] = raw_text
@@ -1598,10 +1684,20 @@ def choose_platform(m):
             bot.send_message(m.chat.id, "⚠️ أرسل رابطاً صحيحاً يبدأ بـ http أو https.", parse_mode="HTML")
         return
 
-    _, _, _, all_items = get_runtime_data()
+    _, platforms, indexes, all_items = get_runtime_data()
     page = next((key for key, info in all_items.items() if info["name"] in m.text), None)
     if not page:
         return
+
+    is_vip = has_vip_access_for_message(m)
+    if not is_vip:
+        if page in platforms and page not in FREE_PLATFORMS:
+            send_vip_locked_notice(m.chat.id, f"منصة {platforms[page]['name']}")
+            return
+        if page in indexes and page not in FREE_INDEXES:
+            send_vip_locked_notice(m.chat.id, f"{indexes[page]['name']}")
+            return
+
     text, kb = build_link_message(page, m.chat.id, all_items=all_items)
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
 
