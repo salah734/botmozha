@@ -1,5 +1,6 @@
 # language: Python, file: bot_server.py, runtime: Python 3, target: Flask + pyTelegramBotAPI
 import os
+import re
 import json
 import time
 import copy
@@ -34,9 +35,10 @@ POST_SAVED_BTN = "📂 منشوراتي المحفوظة"
 POST_SKIP_BTN = "⏭️ تخطي هذه الخطوة"
 POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
 
-SUB_BTN_WELCOME = "💎 لشراء تفعيل النسخة المدفوعة أرسل كلمة إشتراك 💎"
-SUB_BTN_LOCKED = "💎 الاشتراك واضغط هنا أو اكتب كلمة اشتراك 💎"
-SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع"}
+DEV_ACCOUNT_BTN = "👨‍💻 حساب المطور ⚡"
+SUB_BTN_ALERT = "💸 لشراء وتفعيل النسخة المدفوعة أرسل كلمة اشتراك / إشتراك ✅"
+SUB_BTN_LOCKED = "💸 الاشتراك واضغط هنا أو اكتب كلمة اشتراك / إشتراك ✅"
+SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع"}
 
 POST_CHANNELS = {
     "facebook": "📘 فيسبوك",
@@ -196,11 +198,18 @@ GAME_PACKAGES = {
     )
 }
 
+def ensure_bold_welcome_text(raw_text):
+    text = (raw_text or "").strip()
+    if not text:
+        return ""
+    stripped_outer = re.sub(r"^\s*<b>|</b>\s*$", "", text).strip()
+    return f"<b>{stripped_outer}</b>"
+
 DEFAULT_WELCOME_PHOTO = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
-DEFAULT_WELCOME_CAPTION = (
-    "🎭 <b>[ ANONYMOUS // GHOST NETWORK ]</b> 🎭\n"
+DEFAULT_WELCOME_CAPTION = ensure_bold_welcome_text(
+    "🎭 [ ANONYMOUS // GHOST NETWORK ] 🎭\n"
     "♠ <code>[PROXY: ACTIVE]</code> • <code>[ENCRYPT: ON]</code>\n\n"
-    "🔰 <b>نحن لا ننسى ولا نغفر.. مرحباً بك في العقدة المظلمة</b>\n"
+    "🔰 نحن لا ننسى ولا نغفر.. مرحباً بك في العقدة المظلمة\n"
     "☢️ توليد صفحات دخول وإندكسات بدقة عالية، تمرير البيانات عبر مسارات مشفّرة، واختصار الروابط بسرعة فائقة.\n\n"
     "☣️ 📵 <i>\"We are Anonymous. We are Legion. Expect us.\"</i>\n"
     "⚠️ 🔔 تنبيه: استخدم الأدوات بمسؤولية وتأكد من المسارات قبل النشر.\n\n"
@@ -225,7 +234,7 @@ def load_bot_config():
     if isinstance(saved.get("photo_url"), str) and saved["photo_url"].strip():
         cfg["photo_url"] = saved["photo_url"].strip()
     if isinstance(saved.get("caption"), str) and saved["caption"].strip():
-        cfg["caption"] = saved["caption"]
+        cfg["caption"] = ensure_bold_welcome_text(saved["caption"])
     if isinstance(saved.get("show_index_logo_button"), bool):
         cfg["show_index_logo_button"] = saved["show_index_logo_button"]
     saved_platforms = saved.get("platforms")
@@ -246,6 +255,8 @@ def load_bot_config():
 
 def save_bot_config(cfg):
     cfg["bot_mode"] = BOT_MODE
+    if isinstance(cfg.get("caption"), str) and cfg["caption"].strip():
+        cfg["caption"] = ensure_bold_welcome_text(cfg["caption"])
     save_json_dict(BOT_CONFIG_FILE, cfg)
     custom_logos = load_custom_logos()
     for key, info in cfg.get("indexes", {}).items():
@@ -267,12 +278,12 @@ def get_runtime_data():
     all_items = {**platforms, **indexes}
     return cfg, platforms, indexes, all_items
 
-# ================= الاشتراك والمطور =================
-def build_welcome_inline_keyboard():
+# ================= الاشتراك والمطور والتنبيهات =================
+def build_main_alert_inline_keyboard():
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(
-        InlineKeyboardButton(f"👨‍💻 تيليجرام المطور @{DEV_USERNAME} ⚡", url=DEV_URL),
-        InlineKeyboardButton(SUB_BTN_WELCOME, url=DEV_URL)
+        InlineKeyboardButton(DEV_ACCOUNT_BTN, url=DEV_URL),
+        InlineKeyboardButton(SUB_BTN_ALERT, url=DEV_URL)
     )
     return kb
 
@@ -289,14 +300,22 @@ def is_subscription_word(text):
 
 def send_subscription_reply(chat_id):
     text = (
-        "💎 <b>[ الاشتراك وتفعيل النسخة المدفوعة ]</b> 💎\n\n"
-        "♠ لتفعيل النسخة المدفوعة أو الاستفسار عن الاشتراك، تواصل مع حسابي مباشرة عبر الرابط بالأسفل:\n"
-        f"🔗 {DEV_URL}\n"
+        "💸 <b>[ تنبيه الاشتراك وتفعيل النسخة المدفوعة ]</b> ✅\n\n"
+        "♠ لتفعيل النسخة المدفوعة أو الاستفسار عن <b>اشتراك</b> / <b>إشتراك</b>، اضغط على زر <b>حساب المطور</b> بالأسفل:\n"
         f"👤 اليوزر: @{DEV_USERNAME}"
     )
     kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(f"💎 دخول إلى حساب @{DEV_USERNAME} ♠", url=DEV_URL))
+    kb.add(InlineKeyboardButton(DEV_ACCOUNT_BTN, url=DEV_URL))
     bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+
+def send_main_menu_with_alert(chat_id, header_text="♠ <b>القائمة الرئيسية</b> 👇"):
+    alert_text = (
+        "🔔 <b>تنبيه هام</b> ⚠️\n"
+        f"{DEV_ACCOUNT_BTN}\n"
+        "💸 لشراء وتفعيل النسخة المدفوعة أرسل كلمة <b>اشتراك</b> / <b>إشتراك</b> ✅"
+    )
+    bot.send_message(chat_id, alert_text, parse_mode="HTML", reply_markup=build_main_alert_inline_keyboard())
+    bot.send_message(chat_id, header_text, parse_mode="HTML", reply_markup=build_main_reply_keyboard(chat_id))
 
 # ================= الإشعار الجماعي والعداد =================
 def get_recipient_ids():
@@ -434,6 +453,7 @@ def build_indexes_reply_keyboard(indexes, show_logo_btn=True):
     buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in indexes.values()]
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
+    kb.row(KeyboardButton(SHORTEN_LINKS_BTN))
     if show_logo_btn:
         kb.row(KeyboardButton(CHANGE_INDEX_LOGO_BTN))
     kb.row(KeyboardButton(BACK_MAIN_BTN))
@@ -675,14 +695,14 @@ def check_user_access(m, is_callback=False):
         return True
     msg = (
         "⚠️ <b>عذراً، البوت مغلق حالياً لأمر طارئ.</b>\n"
-        "💎 يمكنك طلب الاشتراك عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>."
+        "💸 يمكنك طلب <b>اشتراك</b> / <b>إشتراك</b> عبر الزر بالأسفل أو إرسال كلمة <b>اشتراك</b> / <b>إشتراك</b> ✅"
         if BOT_MODE == "locked" else
         "🚧 <b>عذراً، البوت في وضع الصيانة حالياً.</b>\n"
-        "💎 يمكنك طلب الاشتراك عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>."
+        "💸 يمكنك طلب <b>اشتراك</b> / <b>إشتراك</b> عبر الزر بالأسفل أو إرسال كلمة <b>اشتراك</b> / <b>إشتراك</b> ✅"
     )
     if is_callback:
         try:
-            bot.answer_callback_query(m.id, "⛔ البوت غير متاح حالياً. أرسل كلمة اشتراك.")
+            bot.answer_callback_query(m.id, "⛔ البوت غير متاح حالياً. أرسل كلمة اشتراك / إشتراك.")
         except Exception:
             pass
     else:
@@ -893,7 +913,7 @@ def callback_admin_actions(call):
     if data == "adm_set_welcome_text":
         PENDING_ADMIN_EDIT[chat_id] = {"action": "welcome_text"}
         bot.answer_callback_query(call.id, "✍️ جاهز")
-        bot.send_message(chat_id, "✍️ أرسل النص الجديد.", parse_mode="HTML")
+        bot.send_message(chat_id, "✍️ أرسل النص الجديد (سيُعرض بخط عريض تلقائياً).", parse_mode="HTML")
         return
 
     if data == "adm_toggle_logo_btn":
@@ -1025,27 +1045,21 @@ def start(m):
         return
 
     cfg, _, _, _ = get_runtime_data()
+    welcome_caption = ensure_bold_welcome_text(cfg.get("caption", DEFAULT_WELCOME_CAPTION))
     try:
         bot.send_photo(
             m.chat.id,
             photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO),
-            caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION),
-            parse_mode="HTML",
-            reply_markup=build_welcome_inline_keyboard()
+            caption=welcome_caption,
+            parse_mode="HTML"
         )
     except Exception:
         bot.send_message(
             m.chat.id,
-            cfg.get("caption", DEFAULT_WELCOME_CAPTION),
-            parse_mode="HTML",
-            reply_markup=build_welcome_inline_keyboard()
+            welcome_caption,
+            parse_mode="HTML"
         )
-    bot.send_message(
-        m.chat.id,
-        "♠ <b>القائمة الرئيسية</b> 👇",
-        parse_mode="HTML",
-        reply_markup=build_main_reply_keyboard(m.chat.id)
-    )
+    send_main_menu_with_alert(m.chat.id, header_text="♠ <b>القائمة الرئيسية</b> 👇")
 
 @bot.message_handler(func=lambda m: bool(m.text) and is_subscription_word(m.text))
 def handle_subscription_message(m):
@@ -1058,7 +1072,7 @@ def back_to_main_menu(m):
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
-    bot.send_message(m.chat.id, "🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇", parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
+    send_main_menu_with_alert(m.chat.id, header_text="🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇")
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_POST_MAKER_BTN)
 def open_post_maker_menu(m):
@@ -1317,10 +1331,10 @@ def handle_pending_text_edits(m):
         start_broadcast_async(m.chat.id, m.text, "📢 <b>إشعار جماعي للمستخدمين</b>", job_key="custom_broadcast")
         return
     if action == "welcome_text":
-        cfg["caption"] = m.text
+        cfg["caption"] = ensure_bold_welcome_text(m.text)
         save_bot_config(cfg)
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-        bot.send_message(m.chat.id, "✅ تم تحديث النص!", parse_mode="HTML")
+        bot.send_message(m.chat.id, "✅ تم تحديث النص الترحيبي بخط عريض!", parse_mode="HTML")
         return
     if action == "welcome_photo":
         if raw_text.startswith("http"):
