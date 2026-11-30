@@ -70,7 +70,7 @@ def start(m):
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
-# هذا هو السر: نتحقق من وجود اسم المنصة في النص، بغض النظر عن الإيموجي
+# دالة الاستقبال (تتجاهل الإيموجي وتقرأ اسم المنصة)
 @bot.message_handler(func=lambda m: any(info["name"] in m.text for info in PLATFORMS.values()))
 def choose_platform(m):
     if m.chat.id != YOUR_ID:
