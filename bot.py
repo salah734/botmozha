@@ -21,6 +21,7 @@ SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
 MAIN_ADMIN_BTN = "⚙️ لوحة التحكم"
+SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
 
@@ -33,6 +34,8 @@ BOT_CONFIG_FILE = "bot_config.json"
 
 BOT_MODE = "open"
 PENDING_ADMIN_EDIT = {}
+LAST_GENERATED_LINK = {}
+AWAITING_SHORTEN_INPUT = set()
 BROADCAST_LOCK = threading.Lock()
 ACTIVE_BROADCASTS = {}
 
@@ -301,6 +304,7 @@ def build_platforms_reply_keyboard(platforms):
     buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
+    kb.row(KeyboardButton(SHORTEN_LINKS_BTN))
     kb.row(KeyboardButton(BACK_MAIN_BTN))
     return kb
 
@@ -376,15 +380,15 @@ def build_link_message(page, chat_id, all_items=None):
     token = encode_payload(page, chat_id)
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
+    LAST_GENERATED_LINK[chat_id] = {"link": long_link, "name": info["name"], "emoji": info["emoji"]}
     text = (
         f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗘𝗗 ]</b>\n\n"
         f"{info['emoji']} الهدف: <b>{info['name']}</b>\n\n"
         f"🔗 <code>{long_link}</code>\n\n"
-        f"<i>اضغط على (اختصار الرابط) لتمريره عبر رابط مختصر.</i>"
+        f"<i>يمكنك اختصار الرابط من زر (✂️ اختصار الروابط) بالأسفل.</i>"
     )
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
-    kb.add(InlineKeyboardButton("✂️ اختصار الرابط", callback_data=f"short_{page}"))
     return text, kb
 
 def render_badge_html(page, info, is_index=False, all_items=None, indexes=None):
@@ -457,6 +461,7 @@ def check_user_access(m, is_callback=False):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم", MAIN_ADMIN_BTN] and m.from_user and m.from_user.id == YOUR_ID)
 def control_panel(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     bot.send_message(m.chat.id, "⚙️ <b>لوحة التحكم</b>", parse_mode="HTML", reply_markup=build_admin_reply_keyboard())
     send_admin_panel(m.chat.id)
 
@@ -639,6 +644,7 @@ def callback_admin_actions(call):
 @bot.message_handler(commands=["start"])
 def start(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     users, user_id_str = load_users(), str(m.chat.id)
     if user_id_str not in users and m.chat.id != YOUR_ID:
         users[user_id_str] = {
@@ -664,19 +670,52 @@ def start(m):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
 def back_to_main_menu(m):
     PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+    AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
     bot.send_message(m.chat.id, "🏠 <b>القائمة الرئيسية</b>\n\nاختر القسم المطلوب 👇", parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_PLATFORMS_BTN)
 def show_platforms_submenu(m):
+    AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
     _, platforms, _, _ = get_runtime_data()
     bot.send_message(m.chat.id, "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇", parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms))
 
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == SHORTEN_LINKS_BTN)
+def handle_shorten_menu_button(m):
+    if not check_user_access(m):
+        return
+    last_entry = LAST_GENERATED_LINK.get(m.chat.id)
+    if last_entry and last_entry.get("link"):
+        wait_msg = bot.send_message(m.chat.id, "⏳ جاري اختصار الرابط...", parse_mode="HTML")
+        short_link = shorten_url(last_entry["link"])
+        if not short_link:
+            bot.edit_message_text(
+                chat_id=m.chat.id,
+                message_id=wait_msg.message_id,
+                text=f"⚠️ تعذّر اختصار الرابط حالياً. استخدم الرابط المباشر:\n🔗 <code>{last_entry['link']}</code>",
+                parse_mode="HTML"
+            )
+            return
+        kb = InlineKeyboardMarkup()
+        kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_link))
+        bot.edit_message_text(
+            chat_id=m.chat.id,
+            message_id=wait_msg.message_id,
+            text=f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧 ]</b>\n\n{last_entry['emoji']} الهدف: <b>{last_entry['name']}</b>\n\n🔗 <code>{short_link}</code>",
+            parse_mode="HTML",
+            reply_markup=kb
+        )
+        return
+
+    AWAITING_SHORTEN_INPUT.add(m.chat.id)
+    bot.send_message(m.chat.id, "✂️ <b>اختصار الروابط</b>\n\nأرسل الرابط الذي تريد اختصاره الآن:", parse_mode="HTML")
+
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_INDEXES_BTN)
 def show_indexes_submenu(m):
+    AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     if not check_user_access(m):
         return
     cfg, _, indexes, _ = get_runtime_data()
@@ -820,51 +859,27 @@ def handle_pending_text_edits(m):
 def choose_platform(m):
     if not check_user_access(m):
         return
+    if m.chat.id in AWAITING_SHORTEN_INPUT:
+        AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+        candidate = m.text.strip()
+        if candidate.startswith(("http://", "https://")):
+            short_link = shorten_url(candidate)
+            if short_link:
+                kb = InlineKeyboardMarkup()
+                kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_link))
+                bot.send_message(m.chat.id, f"✂️ <b>تم اختصار الرابط:</b>\n\n🔗 <code>{short_link}</code>", parse_mode="HTML", reply_markup=kb)
+            else:
+                bot.send_message(m.chat.id, "⚠️ تعذّر اختصار الرابط حالياً، جرّب مرة أخرى لاحقاً.", parse_mode="HTML")
+        else:
+            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً صحيحاً يبدأ بـ http أو https.", parse_mode="HTML")
+        return
+
     _, _, _, all_items = get_runtime_data()
     page = next((key for key, info in all_items.items() if info["name"] in m.text), None)
     if not page:
         return
     text, kb = build_link_message(page, m.chat.id, all_items=all_items)
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("short_"))
-def callback_shorten(call):
-    if not check_user_access(call, is_callback=True):
-        return
-    _, _, _, all_items = get_runtime_data()
-    page = call.data.replace("short_", "")
-    if page not in all_items:
-        bot.answer_callback_query(call.id, "❌ الهدف غير موجود.")
-        return
-
-    try:
-        bot.answer_callback_query(call.id, "⏳ جاري اختصار الرابط...")
-    except Exception:
-        pass
-
-    token = encode_payload(page, call.message.chat.id)
-    base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
-    long_link = f"{base_url}/p/{page}?t={token}"
-    short_link = shorten_url(long_link)
-
-    if not short_link:
-        bot.send_message(
-            call.message.chat.id,
-            f"⚠️ تعذّر اختصار الرابط حالياً (قد تكون خدمة الاختصار بطيئة أو محجوبة). استخدم الرابط المباشر:\n🔗 <code>{long_link}</code>",
-            parse_mode="HTML"
-        )
-        return
-
-    kb = InlineKeyboardMarkup()
-    kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_link))
-
-    bot.edit_message_text(
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        text=f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧 ]</b>\n\n{all_items[page]['emoji']} الهدف: <b>{all_items[page]['name']}</b>\n\n🔗 <code>{short_link}</code>",
-        parse_mode="HTML",
-        reply_markup=kb
-    )
 
 # ================= الصفحات =================
 @app.route("/")
