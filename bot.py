@@ -34,19 +34,19 @@ def save_users(users):
     except Exception as e:
         print(f"Error saving users: {e}")
 
-# ================= المنصات (مع إضافة صورة الغلاف) =================
+# ================= المنصات (مع روابط GIF متحركة) =================
 PLATFORMS = {
-    "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "cover": "https://images.unsplash.com/photo-1611162617474-5b21e879e113?q=80&w=1000&auto=format&fit=crop", "real_url": "https://m.facebook.com"},
-    "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "cover": "https://images.unsplash.com/photo-1611162616305-c69b3fa7fbe0?q=80&w=1000&auto=format&fit=crop", "real_url": "https://www.instagram.com"},
-    "snapchat":  {"name": "سناب شات", "emoji": "👻", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "cover": "https://images.unsplash.com/photo-1611162618071-b39a2ec055fb?q=80&w=1000&auto=format&fit=crop", "real_url": "https://web.snapchat.com"},
-    "telegram":  {"name": "تيليجرام", "emoji": "✈️", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "cover": "https://images.unsplash.com/photo-1611162617474-5b21e879e113?q=80&w=1000&auto=format&fit=crop", "real_url": "https://web.telegram.org"},
-    "tiktok":    {"name": "تيك توك",  "emoji": "🎵", "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "cover": "https://images.unsplash.com/photo-1611162616475-46b635cb6868?q=80&w=1000&auto=format&fit=crop", "real_url": "https://www.tiktok.com"},
-    "whatsapp":  {"name": "واتساب",   "emoji": "💚", "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "cover": "https://images.unsplash.com/photo-1611162618071-b39a2ec055fb?q=80&w=1000&auto=format&fit=crop", "real_url": "https://web.whatsapp.com"},
-    "twitter":   {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "cover": "https://images.unsplash.com/photo-1611162616305-c69b3fa7fbe0?q=80&w=1000&auto=format&fit=crop", "real_url": "https://twitter.com"},
-    "youtube":   {"name": "يوتيوب",   "emoji": "▶️", "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "cover": "https://images.unsplash.com/photo-1611162616475-46b635cb6868?q=80&w=1000&auto=format&fit=crop", "real_url": "https://m.youtube.com"},
-    "linkedin":  {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "cover": "https://images.unsplash.com/photo-1611162617474-5b21e879e113?q=80&w=1000&auto=format&fit=crop", "real_url": "https://www.linkedin.com"},
-    "pinterest": {"name": "بنترست",   "emoji": "📍", "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "cover": "https://images.unsplash.com/photo-1611162616305-c69b3fa7fbe0?q=80&w=1000&auto=format&fit=crop", "real_url": "https://www.pinterest.com"},
-    "google":    {"name": "جوجل",     "emoji": "🔍", "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "cover": "https://images.unsplash.com/photo-1611162618071-b39a2ec055fb?q=80&w=1000&auto=format&fit=crop", "real_url": "https://accounts.google.com"}
+    "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://m.facebook.com"},
+    "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#0095f6", "bg": "#fafafa", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://www.instagram.com"},
+    "snapchat":  {"name": "سناب شات", "emoji": "👻", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://web.snapchat.com"},
+    "telegram":  {"name": "تيليجرام", "emoji": "✈️", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://web.telegram.org"},
+    "tiktok":    {"name": "تيك توك",  "emoji": "🎵", "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://www.tiktok.com"},
+    "whatsapp":  {"name": "واتساب",   "emoji": "💚", "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://web.whatsapp.com"},
+    "twitter":   {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://twitter.com"},
+    "youtube":   {"name": "يوتيوب",   "emoji": "▶️", "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://m.youtube.com"},
+    "linkedin":  {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://www.linkedin.com"},
+    "pinterest": {"name": "بنترست",   "emoji": "📍", "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://www.pinterest.com"},
+    "google":    {"name": "جوجل",     "emoji": "🔍", "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "cover": "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZqZTVxZzV5eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JlcD1mYWtlJmlkPTNvN3Z1eG56dWk1N3Z1eG56dWk1N3Z1eG56dWk1N3Z1JmN0PWc/3o7abKhOpu0JmVWZq12/giphy.gif", "real_url": "https://accounts.google.com"}
 }
 
 # ================= كود البوت =================
@@ -217,23 +217,27 @@ def show_login(platform):
     if platform not in PLATFORMS: return "Not Found", 404
     info = PLATFORMS[platform]
     token = request.args.get("t", "")
-    # هنا أضفنا الغلاف والخلفية المضببة
+    
+    # هنا استخدمنا صورة متحركة GIF كخلفية
     html = f"""
     <html dir="ltr"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
     <style>
     body{{
         font-family:Arial,sans-serif; margin:0; padding:0; height:100vh;
+        /* استدعاء صورة الـ GIF كخلفية */
         background-image: url('{info['cover']}');
-        background-size: cover; background-position: center;
+        background-size: cover; 
+        background-position: center;
         display:flex; justify-content:center; align-items:center;
     }}
     .overlay{{
         position:absolute; top:0; left:0; width:100%; height:100%;
-        background: rgba(0,0,0,0.5); backdrop-filter: blur(5px); z-index:1;
+        /* طبقة تعتيم عشان الكلام يبان */
+        background: rgba(0,0,0,0.6); backdrop-filter: blur(3px); z-index:1;
     }}
     .box{{
         background:#fff; padding:40px; border-radius:12px; width:340px; text-align:center;
-        box-shadow:0 4px 25px rgba(0,0,0,.3); z-index:2; position:relative;
+        box-shadow:0 4px 25px rgba(0,0,0,.4); z-index:2; position:relative;
     }}
     .logo{{width:70px;margin-bottom:20px}} 
     input{{width:100%;padding:12px;margin-bottom:10px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box}}
