@@ -19,6 +19,12 @@ PLATFORMS = {
     "snapchat":  {"name": "سناب شات", "color": "#fffc00", "bg": "#fffc00", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "real_url": "https://web.snapchat.com"},
     "telegram":  {"name": "تيليجرام", "color": "#0088cc", "bg": "#f5f5f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "real_url": "https://web.telegram.org"},
     "tiktok":    {"name": "تيك توك",  "color": "#fe2c55", "bg": "#000000", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "real_url": "https://www.tiktok.com"},
+    "whatsapp":  {"name": "واتساب",   "color": "#25d366", "bg": "#ece5dd", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "real_url": "https://web.whatsapp.com"},
+    "twitter":   {"name": "تويتر (X)", "color": "#1da1f2", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "real_url": "https://twitter.com"},
+    "youtube":   {"name": "يوتيوب",   "color": "#ff0000", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "real_url": "https://m.youtube.com"},
+    "linkedin":  {"name": "لينكد إن", "color": "#0a66c2", "bg": "#f3f2ef", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "real_url": "https://www.linkedin.com"},
+    "pinterest": {"name": "بنترست",   "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "real_url": "https://www.pinterest.com"},
+    "google":    {"name": "جوجل",     "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "real_url": "https://accounts.google.com"}
 }
 
 # ================= كود البوت =================
@@ -41,7 +47,6 @@ def shorten_url(url):
 
 @bot.message_handler(commands=["start"])
 def start(m):
-    # رابط الصورة اللي أنت رفعتها
     PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     
     caption = (
@@ -50,20 +55,23 @@ def start(m):
         "اختر المنصة من الأزرار بالأسفل 👇"
     )
     
+    # ترتيب الأزرار في صفوف (كل صف فيه زرين عشان تكون مرتبة)
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    for key, info in PLATFORMS.items():
-        kb.add(KeyboardButton(key.capitalize()))
+    
+    # نرتب المنصات
+    buttons = [KeyboardButton(info["name"]) for info in PLATFORMS.values()]
+    kb.add(*buttons)
         
     try:
-        # إرسال الصورة مع النص
         bot.send_photo(m.chat.id, photo=PHOTO_URL, caption=caption, parse_mode="HTML", reply_markup=kb)
-    except Exception as e:
-        # في حال فشل الصورة، يرسل النص فقط عشان ما يتعطل البوت
+    except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
-@bot.message_handler(func=lambda m: m.text.lower() in PLATFORMS)
+platform_map = {info["name"]: key for key, info in PLATFORMS.items()}
+
+@bot.message_handler(func=lambda m: m.text in platform_map)
 def choose_platform(m):
-    page = m.text.lower()
+    page = platform_map[m.text]
     token = encode_payload(page, m.chat.id)
     
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
