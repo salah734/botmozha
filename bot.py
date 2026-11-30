@@ -13,6 +13,8 @@ from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMar
 # ================= الإعدادات =================
 BOT_TOKEN = "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY"
 YOUR_ID = 1299049275
+IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
+SHOW_INDEX_LOGO_BUTTON = False  # إخفاء الزر بدون حذف الكود الخاص به
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -262,7 +264,7 @@ def render_badge_html(page, info, is_index=False):
     return f"<div class='badge-wrap' style='{wrap_style}'>{img_tag}</div>"
 
 
-def telegram_photo_to_data_uri(photo_list):
+def download_telegram_photo_bytes(photo_list):
     file_id = photo_list[-1].file_id
     file_info = bot.get_file(file_id)
     file_url = f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_info.file_path}"
@@ -270,8 +272,29 @@ def telegram_photo_to_data_uri(photo_list):
     resp.raise_for_status()
     ext = os.path.splitext(file_info.file_path)[1].lower()
     mime = "image/png" if ext == ".png" else "image/jpeg"
-    b64 = base64.b64encode(resp.content).decode("utf-8")
-    return f"data:{mime};base64,{b64}"
+    return resp.content, mime
+
+
+def resolve_uploaded_logo(photo_list):
+    raw_bytes, mime = download_telegram_photo_bytes(photo_list)
+    b64_str = base64.b64encode(raw_bytes).decode("utf-8")
+
+    if IMGBB_API_KEY:
+        try:
+            r = requests.post(
+                "https://api.imgbb.com/1/upload",
+                data={"key": IMGBB_API_KEY, "image": b64_str},
+                timeout=20
+            )
+            r.raise_for_status()
+            payload = r.json()
+            direct_url = (payload.get("data") or {}).get("url", "").strip()
+            if direct_url:
+                return direct_url, True
+        except Exception as e:
+            print(f"ImgBB upload failed, fallback to data URI: {e}")
+
+    return f"data:{mime};base64,{b64_str}", False
 
 
 # ================= لوحة التحكم =================
@@ -376,7 +399,7 @@ def show_indexes_menu(m):
 
     text = (
         "🎮 <b>قسم الإندكسات الرسمية (صفحات الشحن)</b>\n\n"
-        "اختر اللعبة التي تريد توليد رابط شحن لها، أو اضغط <b>تغيير صورة إندكس</b> لتخصيص صورة أي لعبة مباشرة:\n"
+        "اختر اللعبة التي تريد توليد رابط شحن لها:\n"
         "• 🔥 فري فاير\n"
         "• 🎯 ببجي\n"
         "• 🎲 يلا لودو\n"
@@ -387,9 +410,11 @@ def show_indexes_menu(m):
         InlineKeyboardButton("🔥 إندكس فري فاير", callback_data="genidx_freefire"),
         InlineKeyboardButton("🎯 إندكس ببجي", callback_data="genidx_pubg"),
         InlineKeyboardButton("🎲 إندكس يلا لودو", callback_data="genidx_yallaludo"),
-        InlineKeyboardButton("🎱 إندكس 8Ball Pool بلياردو", callback_data="genidx_billiards"),
-        InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu")
+        InlineKeyboardButton("🎱 إندكس 8Ball Pool بلياردو", callback_data="genidx_billiards")
     )
+    # زر تغيير صورة الإندكس محفوظ ومخفي حالياً عبر SHOW_INDEX_LOGO_BUTTON
+    if SHOW_INDEX_LOGO_BUTTON:
+        kb.add(InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu"))
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -432,7 +457,7 @@ def callback_set_logo_target(call):
     bot.send_message(
         call.message.chat.id,
         f"🖼️ <b>تغيير صورة {info['emoji']} {info['name']}</b>\n\n"
-        f"أرسل الآن <b>الصورة مباشرة</b> في الرسالة التالية (أو أرسل رابط صورة مباشر ينتهي بـ .jpg أو .png).",
+        f"أرسل الآن <b>الصورة مباشرة</b> في الرسالة التالية (أو أرسل رابط صورة مباشر يبدأ بـ <code>https://</code>).",
         parse_mode="HTML"
     )
 
@@ -446,15 +471,23 @@ def handle_photo_for_index(m):
         return
 
     try:
-        data_uri = telegram_photo_to_data_uri(m.photo)
+        saved_value, is_hosted_url = resolve_uploaded_logo(m.photo)
         logos = load_custom_logos()
-        logos[idx_key] = data_uri
+        logos[idx_key] = saved_value
         save_custom_logos(logos)
         PENDING_LOGO_CHANGE.pop(m.chat.id, None)
         info = INDEXES[idx_key]
+
+        extra_note = ""
+        if is_hosted_url:
+            extra_note = (
+                f"\n\n📌 رابط الصورة الدائم (يمكنك وضعه داخل <code>INDEXES[\"{idx_key}\"][\"logo\"]</code> في الكود لعدم ضياعه أبداً عند إعادة النشر):\n"
+                f"<code>{saved_value}</code>"
+            )
+
         bot.send_message(
             m.chat.id,
-            f"✅ تم تحديث صورة <b>{info['emoji']} {info['name']}</b> بنجاح! ستظهر الآن في صفحة الإندكس.",
+            f"✅ تم تحديث صورة <b>{info['emoji']} {info['name']}</b> بنجاح!{extra_note}",
             parse_mode="HTML"
         )
     except Exception as e:
@@ -497,7 +530,8 @@ def handle_text_logo_url(m):
         info = INDEXES[idx_key]
         bot.send_message(
             m.chat.id,
-            f"✅ تم تحديث رابط صورة <b>{info['emoji']} {info['name']}</b> بنجاح!",
+            f"✅ تم تحديث رابط صورة <b>{info['emoji']} {info['name']}</b> بنجاح!\n"
+            f"📌 ضع الرابط داخل <code>INDEXES[\"{idx_key}\"][\"logo\"]</code> في الكود ليبقى ثابتاً بعد إعادة النشر:\n<code>{url}</code>",
             parse_mode="HTML"
         )
     else:
