@@ -46,6 +46,11 @@ WELCOME_BTN_SUB_REQ = "💎 طلب تفعيل النسخة المدفوعة 💎
 SUB_BTN_LOCKED = "🔱 اشتراك نسخة مدفوعة VIP 🔱"
 SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع", "vip", "VIP"}
 
+VIP_PAY_BTN_PAYPAL = "💳 PayPal"
+VIP_PAY_BTN_REDOTPAY = "🪙 RedotPay"
+VIP_PAY_BTN_BARIDIMOB = "🇩🇿 BaridiMob"
+VIP_PAY_BTN_FLEXI = "📱 Flexi"
+
 POST_CHANNELS = {
     "facebook": "📘 فيسبوك",
     "instagram": "📸 إنستغرام",
@@ -225,19 +230,30 @@ def consume_free_shorten_quota(chat_id):
     save_json_dict(VIP_USAGE_FILE, usage)
     return True, FREE_DAILY_SHORTEN_LIMIT - user_entry["count"]
 
+def build_vip_payment_keyboard(include_dev=True):
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        InlineKeyboardButton(VIP_PAY_BTN_PAYPAL, callback_data="vip_pay_paypal"),
+        InlineKeyboardButton(VIP_PAY_BTN_REDOTPAY, callback_data="vip_pay_redotpay"),
+        InlineKeyboardButton(VIP_PAY_BTN_BARIDIMOB, callback_data="vip_pay_baridimob"),
+        InlineKeyboardButton(VIP_PAY_BTN_FLEXI, callback_data="vip_pay_flexi")
+    )
+    if include_dev:
+        kb.add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
+    return kb
+
 def send_vip_locked_notice(chat_id, feature_name):
     text = (
-        f"<b>🔒 [ ميزة حصرية لنسخة VIP المدفوعة ] 🔒</b>\n\n"
-        f"<b>♠ القسم / الميزة: {feature_name}</b>\n"
-        f"<b>🔱 هذه الميزة متاحة لمشتركي النسخة المدفوعة VIP فقط.</b>\n"
-        f"<b>💎 لتفعيل الصلاحيات لحسابك، تواصل مع المطور أو أرسل كلمة <code>اشتراك</code>.</b>"
+        f"<b>🔒 [ صلاحيات النسخة المدفوعة VIP ] 🔒</b>\n\n"
+        f"<b>♠ الميزة المطلوبة: {feature_name}</b>\n"
+        f"<b>⚠️ هذه الصلاحية خاصة بالنسخة المدفوعة VIP ويلزم الاشتراك لتفعيلها على حسابك.</b>\n\n"
+        f"<b>🔱 مثال على صلاحيات النسخة المدفوعة VIP:</b>\n"
+        f"<b>• فتح جميع المنصات وجميع الإندكسات بدون قفل.</b>\n"
+        f"<b>• تغيير صور الإندكسات والشعارات حسب رغبتك.</b>\n"
+        f"<b>• اختصار الروابط وحفظ المنشورات المدمجة بدون قيود.</b>\n\n"
+        f"<b>💎 اختر وسيلة الدفع بالأسفل للاشتراك وتفعيل الصلاحيات:</b>"
     )
-    kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(
-        InlineKeyboardButton(WELCOME_BTN_SUB_REQ, callback_data="vip_request_sub"),
-        InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL)
-    )
-    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
 
 def load_custom_logos():
     return load_json_dict(INDEX_LOGOS_FILE)
@@ -431,7 +447,7 @@ def build_welcome_inline_keyboard():
 
 def build_locked_inline_keyboard():
     kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, callback_data="vip_request_sub"))
+    kb.add(InlineKeyboardButton(SUB_BTN_LOCKED, callback_data="vip_info_btn"))
     return kb
 
 def is_subscription_word(text):
@@ -442,32 +458,42 @@ def is_subscription_word(text):
 
 def send_subscription_reply(chat_id):
     text = (
-        "<b>🔱 [ الاشتراك وتفعيل النسخة المدفوعة VIP ] 🔱</b>\n\n"
-        "<b>♠ مميزات النسخة المدفوعة VIP:</b>\n"
-        "<b>• فتح جميع المنصات وجميع الإندكسات.</b>\n"
-        "<b>• تغيير صور الإندكسات + اختصار وحفظ غير محدود.</b>\n\n"
-        "<b>♠ للتفعيل عبر الآيدي أو اليوزر، تواصل مع المطور:</b>\n"
-        f"<b>🔗 {DEV_URL}</b>\n"
-        f"<b>👤 @{DEV_USERNAME}</b>"
+        "<b>🔱 [ اشتراك النسخة المدفوعة VIP ] 🔱</b>\n\n"
+        "<b>⚠️ صلاحيات النسخة المدفوعة VIP تتطلب اشتراكاً لتفعيلها على حسابك.</b>\n\n"
+        "<b>♠ أمثلة على صلاحيات VIP:</b>\n"
+        "<b>• فتح جميع المنصات والإندكسات المحصورة.</b>\n"
+        "<b>• تغيير صور الإندكسات والشعارات.</b>\n"
+        "<b>• اختصار الروابط وحفظ المنشورات بدون قيود.</b>\n\n"
+        "<b>💎 اختر وسيلة الدفع بالأسفل (أو تواصل مع المطور لتفعيل الصلاحيات):</b>"
     )
-    kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(f"{WELCOME_BTN_DEV} (@{DEV_USERNAME})", url=DEV_URL))
-    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
 
-@bot.callback_query_handler(func=lambda call: call.data in {"vip_info_btn", "vip_request_sub"})
+@bot.callback_query_handler(func=lambda call: call.data in {
+    "vip_info_btn", "vip_request_sub",
+    "vip_pay_paypal", "vip_pay_redotpay", "vip_pay_baridimob", "vip_pay_flexi"
+})
 def callback_welcome_vip_buttons(call):
-    if call.data == "vip_info_btn":
-        bot.answer_callback_query(call.id, "🔱 النسخة المدفوعة VIP — تواصل مع المطور للتفعيل")
-        bot.send_message(
-            call.message.chat.id,
-            "<b>🔱 [ قسم النسخة المدفوعة VIP ] 🔱</b>\n\n"
-            "<b>♠ زر النسخة المدفوعة جاهز؛ تواصل مع المطور لتفعيل الصلاحيات أو أرسل كلمة <code>اشتراك</code>.</b>",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
-        )
+    if call.data in {"vip_info_btn", "vip_request_sub"}:
+        bot.answer_callback_query(call.id, "🔱 اشتراك النسخة المدفوعة VIP")
+        send_subscription_reply(call.message.chat.id)
         return
-    bot.answer_callback_query(call.id, "💎 تم إرسال بيانات الاشتراك")
-    send_subscription_reply(call.message.chat.id)
+
+    method_titles = {
+        "vip_pay_paypal": (VIP_PAY_BTN_PAYPAL, "الدفع عبر PayPal"),
+        "vip_pay_redotpay": (VIP_PAY_BTN_REDOTPAY, "الدفع عبر RedotPay"),
+        "vip_pay_baridimob": (VIP_PAY_BTN_BARIDIMOB, "الدفع عبر BaridiMob"),
+        "vip_pay_flexi": (VIP_PAY_BTN_FLEXI, "الدفع عبر Flexi")
+    }
+    btn_label, method_desc = method_titles.get(call.data, ("🔱 VIP", "الدفع"))
+    bot.answer_callback_query(call.id, btn_label)
+    bot.send_message(
+        call.message.chat.id,
+        f"<b>🔱 [ {btn_label} ] 🔱</b>\n\n"
+        f"<b>⚠️ اخترت: {method_desc} — يلزم إتمام الدفع وتأكيده لتفعيل صلاحيات النسخة المدفوعة VIP على حسابك.</b>\n"
+        f"<b>♠ مثال على الصلاحيات: فتح جميع المنصات والإندكسات، تغيير الصور، والاختصار والحفظ غير المحدود.</b>",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
+    )
 
 # ================= الإشعار الجماعي والعداد =================
 def get_recipient_ids():
@@ -946,7 +972,7 @@ def callback_post_maker(call):
         existing_posts = get_user_posts(chat_id)
         already_saved = any(p.get("id") == pid for p in existing_posts)
         if not is_vip and not already_saved and len(existing_posts) >= FREE_SAVED_POSTS_LIMIT:
-            bot.answer_callback_query(call.id, "🔒 حد النسخة المجانية")
+            bot.answer_callback_query(call.id, "🔒 يلزم اشتراك VIP")
             send_vip_locked_notice(chat_id, f"حفظ أكثر من {FREE_SAVED_POSTS_LIMIT} منشورات")
             return
         saved_obj = save_user_post_item(chat_id, post_obj)
@@ -1302,7 +1328,7 @@ def open_post_maker_menu(m):
         return
     is_vip = has_vip_access_for_message(m)
     saved_count = len(get_user_posts(m.chat.id))
-    quota_line = "🔱 صلاحية VIP: <b>غير محدود</b>" if is_vip else f"🆓 حد النسخة المجانية: <b>{saved_count}/{FREE_SAVED_POSTS_LIMIT}</b> منشورات محفوظة"
+    quota_line = "🔱 صلاحية VIP: <b>غير محدود</b>" if is_vip else f"🆓 حد النسخة المجانية: <b>{saved_count}/{FREE_SAVED_POSTS_LIMIT}</b> منشورات محفوظة (للمزيد يلزم اشتراك VIP)"
     bot.send_message(
         m.chat.id,
         f"📝 <b>منشئ المنشورات المدمجة</b>\n\n"
@@ -1318,7 +1344,7 @@ def handle_post_new_btn(m):
         return
     is_vip = has_vip_access_for_message(m)
     if not is_vip and len(get_user_posts(m.chat.id)) >= FREE_SAVED_POSTS_LIMIT:
-        send_vip_locked_notice(m.chat.id, f"منشورات إضافية فوق حد {FREE_SAVED_POSTS_LIMIT}")
+        send_vip_locked_notice(m.chat.id, f"حفظ منشورات إضافية فوق حد {FREE_SAVED_POSTS_LIMIT} منشورات")
         return
     start_new_post_flow(m.chat.id)
 
@@ -1359,7 +1385,7 @@ def handle_shorten_menu_button(m):
     if not is_vip:
         allowed, remaining = consume_free_shorten_quota(m.chat.id)
         if not allowed:
-            send_vip_locked_notice(m.chat.id, f"اختصار الروابط (تم استهلاك حد {FREE_DAILY_SHORTEN_LIMIT} روابط اليوم)")
+            send_vip_locked_notice(m.chat.id, f"اختصار الروابط غير المحدود (انتهى حد {FREE_DAILY_SHORTEN_LIMIT} روابط اليوم)")
             return
     else:
         remaining = None
