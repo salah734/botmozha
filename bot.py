@@ -4,7 +4,6 @@ import json
 import time
 import copy
 import base64
-import random
 import threading
 import requests
 from datetime import datetime
@@ -19,9 +18,8 @@ IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True
 SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b.jpg"
 
-MAIN_PLATFORMS_BTN = "🌐 المنصات"
+MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
-MAIN_HACK_TOOLS_BTN = "💻 أدوات القرصنة"
 BACK_MAIN_BTN = "⬅️ رجوع للقائمة الرئيسية"
 
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -65,7 +63,7 @@ def load_custom_logos():
 def save_custom_logos(logos):
     save_json_dict(INDEX_LOGOS_FILE, logos)
 
-# ================= المنصات =================
+# ================= المنصات (روابط الاختراق) =================
 DEFAULT_PLATFORMS = {
     "facebook": {"name": "فيسبوك", "emoji": "📘", "color": "#1877f2", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #1877f2 0%, transparent 55%), radial-gradient(circle at 80% 30%, #00c6ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a2a66 0%, #070d1a 100%)", "real_url": "https://m.facebook.com"},
     "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#e1306c", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "bg_blur": "radial-gradient(circle at 18% 22%, #feda75 0%, transparent 50%), radial-gradient(circle at 55% 30%, #fa7e1e 0%, transparent 52%), radial-gradient(circle at 80% 45%, #d62976 0%, transparent 55%), radial-gradient(circle at 35% 85%, #962fbf 0%, #14071f 100%)", "real_url": "https://www.instagram.com"},
@@ -116,12 +114,6 @@ GAME_PACKAGES = {
         "شحن عملات 8Ball Pool بلياردو الرسمي"
     )
 }
-
-DECOY_TEMPLATES = [
-    "شوف هذا التقرير السريع قبل ما يقفل الرابط: {url}",
-    "تأكيد دخول الجلسة من هنا مباشرة: {url}",
-    "رابط الوصول السريع للتحقق اليومي: {url}"
-]
 
 DEFAULT_WELCOME_PHOTO = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
 DEFAULT_WELCOME_CAPTION = (
@@ -294,11 +286,10 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
         ACTIVE_BROADCASTS[job_key] = worker
         worker.start()
 
-# ================= الكيبوردات المقسّمة =================
+# ================= الكيبوردات والقوائم =================
 def build_main_reply_keyboard():
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
-    kb.row(KeyboardButton(MAIN_HACK_TOOLS_BTN))
     return kb
 
 def build_platforms_reply_keyboard(platforms):
@@ -307,20 +298,6 @@ def build_platforms_reply_keyboard(platforms):
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
     kb.row(KeyboardButton(BACK_MAIN_BTN))
-    return kb
-
-def build_indexes_reply_keyboard(indexes):
-    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in indexes.values()]
-    for i in range(0, len(buttons), 2):
-        kb.row(*buttons[i:i + 2])
-    kb.row(KeyboardButton(BACK_MAIN_BTN))
-    return kb
-
-def build_hack_tools_reply_keyboard():
-    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    kb.row(KeyboardButton("🎲 صيد عشوائي"), KeyboardButton("🎭 تمويه رابط"))
-    kb.row(KeyboardButton("🔎 فحص توجيه رابط"), KeyboardButton(BACK_MAIN_BTN))
     return kb
 
 def build_admin_reply_keyboard():
@@ -332,11 +309,11 @@ def build_admin_reply_keyboard():
 
 def build_indexes_inline_keyboard(indexes, show_logo_btn=True, prefix="genidx_"):
     kb = InlineKeyboardMarkup(row_width=2)
+    if show_logo_btn and prefix == "genidx_":
+        kb.add(InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu"))
     buttons = [InlineKeyboardButton(f"{info['emoji']} {info['name']}", callback_data=f"{prefix}{key}") for key, info in indexes.items()]
     for i in range(0, len(buttons), 2):
         kb.row(*buttons[i:i + 2])
-    if show_logo_btn and prefix == "genidx_":
-        kb.add(InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu"))
     return kb
 
 def get_effective_logo(page, all_items=None, indexes=None):
@@ -673,55 +650,15 @@ def show_platforms_submenu(m):
     if not check_user_access(m):
         return
     _, platforms, _, _ = get_runtime_data()
-    bot.send_message(m.chat.id, "🌐 <b>قائمة المنصات</b>\n\nاختر المنصة لتوليد رابطها 👇", parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms))
+    bot.send_message(m.chat.id, "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇", parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_INDEXES_BTN)
 def show_indexes_submenu(m):
     if not check_user_access(m):
         return
     cfg, _, indexes, _ = get_runtime_data()
-    bot.send_message(m.chat.id, "🎮 <b>قائمة إندكسات الاختراق</b>\n\nاختر اللعبة من الكيبورد أو من القائمة السريعة 👇", parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes))
     kb = build_indexes_inline_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), prefix="genidx_")
-    bot.send_message(m.chat.id, "⚡ <b>توليد سريع وتخصيص الشعار:</b>", parse_mode="HTML", reply_markup=kb)
-
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_HACK_TOOLS_BTN)
-def show_hack_tools_submenu(m):
-    if not check_user_access(m):
-        return
-    bot.send_message(
-        m.chat.id,
-        "💻 <b>قسم أدوات القرصنة</b>\n\n"
-        "• <b>🎲 صيد عشوائي:</b> يولّد رابط منصة أو إندكس عشوائي فوراً.\n"
-        "• <b>🎭 تمويه رابط:</b> يولّد نصاً تمويهياً جاهزاً مع الرابط.\n"
-        "• <b>🔎 فحص توجيه رابط:</b> يفحص رابطاً ويعرض مساره وحالة استجابته.",
-        parse_mode="HTML",
-        reply_markup=build_hack_tools_reply_keyboard()
-    )
-
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🎲 صيد عشوائي")
-def random_target_link(m):
-    if not check_user_access(m):
-        return
-    _, _, _, all_items = get_runtime_data()
-    if not all_items:
-        return
-    page = random.choice(list(all_items.keys()))
-    text, kb = build_link_message(page, m.chat.id, all_items=all_items)
-    bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
-
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🎭 تمويه رابط")
-def prompt_decoy_link(m):
-    if not check_user_access(m):
-        return
-    PENDING_ADMIN_EDIT[m.chat.id] = {"action": "decoy_wrap"}
-    bot.send_message(m.chat.id, "🎭 أرسل الرابط الذي تريد صياغة نص تمويهي له:", parse_mode="HTML")
-
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "🔎 فحص توجيه رابط")
-def prompt_inspect_link(m):
-    if not check_user_access(m):
-        return
-    PENDING_ADMIN_EDIT[m.chat.id] = {"action": "inspect_url"}
-    bot.send_message(m.chat.id, "🔎 أرسل الرابط لفحص حالة التوجيه الخاصة به:", parse_mode="HTML")
+    bot.send_message(m.chat.id, "🎮 <b>إندكسات الاختراق</b>", parse_mode="HTML", reply_markup=kb)
 
 @bot.callback_query_handler(func=lambda call: call.data == "picklogo_menu")
 def callback_pick_logo_menu(call):
@@ -791,39 +728,11 @@ def callback_generate_index(call):
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_ADMIN_EDIT)
 def handle_pending_text_edits(m):
-    pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
-    action = pending.get("action")
-
-    if action == "decoy_wrap":
-        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-        if not raw_text.startswith(("http://", "https://")):
-            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً يبدأ بـ http:// أو https://.", parse_mode="HTML")
-            return
-        wrapped = random.choice(DECOY_TEMPLATES).format(url=raw_text)
-        bot.send_message(m.chat.id, f"🎭 <b>نص تمويه جاهز للنسخ:</b>\n\n<code>{wrapped}</code>", parse_mode="HTML")
-        return
-
-    if action == "inspect_url":
-        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
-        if not raw_text.startswith(("http://", "https://")):
-            bot.send_message(m.chat.id, "⚠️ أرسل رابطاً يبدأ بـ http:// أو https://.", parse_mode="HTML")
-            return
-        try:
-            resp = requests.get(raw_text, timeout=6, allow_redirects=True)
-            bot.send_message(
-                m.chat.id,
-                f"🔎 <b>نتيجة الفحص:</b>\n\n• الحالة: <b>{resp.status_code}</b>\n• الوجهة النهائية: <code>{resp.url}</code>",
-                parse_mode="HTML"
-            )
-        except Exception as e:
-            bot.send_message(m.chat.id, f"⚠️ تعذر فحص الرابط: <code>{e}</code>", parse_mode="HTML")
-        return
-
     if m.chat.id != YOUR_ID:
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         return
-
-    target, cfg, platforms, indexes, _ = pending.get("target"), *get_runtime_data()
+    pending, raw_text = PENDING_ADMIN_EDIT.get(m.chat.id) or {}, m.text.strip()
+    action, target, cfg, platforms, indexes, _ = pending.get("action"), pending.get("target"), *get_runtime_data()
     if action == "custom_broadcast":
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         start_broadcast_async(m.chat.id, m.text, "📢 <b>إشعار جماعي للمستخدمين</b>", job_key="custom_broadcast")
