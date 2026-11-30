@@ -9,7 +9,9 @@ import telebot
 from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 
 # ================= الإعدادات =================
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "ضع_التوكن_هنا")
+BOT_TOKEN = "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY"
+YOUR_ID = 1299049275
+
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
@@ -26,8 +28,6 @@ PLATFORMS = {
     "pinterest": {"name": "بنترست",   "emoji": "📍", "color": "#e60023", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "real_url": "https://www.pinterest.com"},
     "google":    {"name": "جوجل",     "emoji": "🔍", "color": "#4285f4", "bg": "#ffffff", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "real_url": "https://accounts.google.com"}
 }
-
-SHORTENER_BTN = "🔗 اختصار الروابط"
 
 # ================= كود البوت =================
 def encode_payload(page, chat_id):
@@ -49,6 +49,10 @@ def shorten_url(url):
 
 @bot.message_handler(commands=["start"])
 def start(m):
+    if m.chat.id != YOUR_ID:
+        bot.send_message(m.chat.id, "⛔ عذراً، هذا البوت خاص بصاحبه فقط.")
+        return
+
     PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     
     caption = (
@@ -58,54 +62,54 @@ def start(m):
     )
     
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    
-    # إضافة أزرار المنصات مع الإيموجي
     buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in PLATFORMS.values()]
     kb.add(*buttons)
-    
-    # إضافة زر الاختصار في صف لحاله تحت
-    kb.add(KeyboardButton(SHORTENER_BTN))
         
     try:
         bot.send_photo(m.chat.id, photo=PHOTO_URL, caption=caption, parse_mode="HTML", reply_markup=kb)
     except Exception:
         bot.send_message(m.chat.id, caption, parse_mode="HTML", reply_markup=kb)
 
-# ربط النص (مع الإيموجي) بالكود الإنجليزي للمنصة
+# ربط النص بالكود الإنجليزي
 platform_map = {f"{info['emoji']} {info['name']}": key for key, info in PLATFORMS.items()}
 
 @bot.message_handler(func=lambda m: m.text in platform_map)
 def choose_platform(m):
+    if m.chat.id != YOUR_ID:
+        return
+
     page = platform_map[m.text]
     token = encode_payload(page, m.chat.id)
     
     base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
     long_link = f"{base_url}/p/{page}?t={token}"
     
-    text = f"🎭 <b>تم التوليد!</b>\n\n{PLATFORMS[page]['emoji']} المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{long_link}</code>\n\n<i>إذا أردت اختصار هذا الرابط، اضغط على زر (🔗 اختصار الروابط) وأرسله لي.</i>"
+    text = f"🎭 <b>تم التوليد!</b>\n\n{PLATFORMS[page]['emoji']} المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{long_link}</code>\n\n<i>اضغط على (اختصار الرابط) لاختصاره تلقائياً.</i>"
+    
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("📋 فتح الرابط", url=long_link))
+    kb.add(InlineKeyboardButton("✂️ اختصار الرابط", callback_data=f"short_{page}_{token}"))
+    
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
 
-# دالة اختصار الروابط
-@bot.message_handler(func=lambda m: m.text == SHORTENER_BTN)
-def ask_for_link(m):
-    msg = bot.send_message(m.chat.id, "✏️ أرسل لي الرابط الذي تريد اختصاره الآن:")
-    bot.register_next_step_handler(msg, do_shorten)
-
-def do_shorten(m):
-    long_url = m.text.strip()
-    if not long_url.startswith("http"):
-        bot.send_message(m.chat.id, "⚠️ الرابط غير صالح. تأكد أنه يبدأ بـ http أو https.")
+# دالة زر الاختصار
+@bot.callback_query_handler(func=lambda call: call.data.startswith("short_"))
+def callback_shorten(call):
+    if call.message.chat.id != YOUR_ID:
+        bot.answer_callback_query(call.id, "⛔ هذا البوت خاص بصاحبه فقط.")
         return
-        
-    msg = bot.send_message(m.chat.id, "⏳ جاري الاختصار...")
-    short_url = shorten_url(long_url)
+
+    bot.answer_callback_query(call.id, "⏳ جاري الاختصار...")
     
-    text = f"✅ <b>تم الاختصار!</b>\n\n🔗 <code>{short_url}</code>"
-    kb = InlineKeyboardMarkup()
-    kb.add(InlineKeyboardButton("📋 فتح الرابط المختصر", url=short_url))
-    bot.edit_message_text(chat_id=m.chat.id, message_id=msg.message_id, text=text, parse_mode="HTML", reply_markup=kb)
+    _, page, token = call.data.split("_", 2)
+    base_url = os.environ.get("RENDER_EXTERNAL_URL", "https://trollbot-bot.onrender.com")
+    long_link = f"{base_url}/p/{page}?t={token}"
+    
+    short_link = shorten_url(long_link)
+    
+    new_text = f"🎭 <b>تم التوليد والاختصار!</b>\n\n{PLATFORMS[page]['emoji']} المنصة: <b>{PLATFORMS[page]['name']}</b>\n\n🔗 <code>{short_link}</code>"
+    
+    bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text=new_text, parse_mode="HTML", reply_markup=None)
 
 # ================= صفحة الزر الوسيطة =================
 @app.route("/p/<platform>")
