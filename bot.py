@@ -16,6 +16,7 @@ BOT_TOKEN = "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY"
 YOUR_ID = 1299049275
 IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
 SHOW_INDEX_LOGO_BUTTON = True  # القيمة الافتراضية لإظهار زر تغيير صورة إندكس
+INDEXES_BUTTON_LABEL = "🎮 إندكسات الاختراق"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -206,7 +207,7 @@ DEFAULT_WELCOME_CAPTION = (
     "🕸️ إنشاء واجهات دخول مزيّفة للمنصات والإندكسات بدقة متناهية، مع توجيه المدخلات عبر مسار مشفّر مباشرة إلى وجهتك المحددة.\n\n"
     "📡 <code>0x52 0x45 0x41 0x44 0x59 ➔ 0x45 0x58 0x45 0x43</code>\n"
     "🧬 هذا يوزري للتواصل المباشر: @salahhakers\n"
-    "🛡️ اختر الهدف أو ادخل إلى <b>إندكسات</b> من لوحة الأوامر بالأسفل لبدء التوليد 👇"
+    "🛡️ اختر الهدف أو ادخل إلى <b>إندكسات الاختراق</b> من لوحة الأوامر بالأسفل لبدء التوليد 👇"
 )
 
 
@@ -266,6 +267,15 @@ def get_runtime_data():
     indexes = cfg["indexes"]
     all_items = {**platforms, **indexes}
     return cfg, platforms, indexes, all_items
+
+
+def build_main_reply_keyboard(platforms):
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    platform_buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
+    for i in range(0, len(platform_buttons), 2):
+        kb.row(*platform_buttons[i:i + 2])
+    kb.row(KeyboardButton(INDEXES_BUTTON_LABEL))
+    return kb
 
 
 def get_effective_logo(page, all_items=None, indexes=None):
@@ -695,11 +705,7 @@ def start(m):
     cfg, platforms, _, _ = get_runtime_data()
     photo_url = cfg.get("photo_url") or DEFAULT_WELCOME_PHOTO
     caption = cfg.get("caption") or DEFAULT_WELCOME_CAPTION
-
-    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    buttons = [KeyboardButton(f"{info['emoji']} {info['name']}") for info in platforms.values()]
-    buttons.append(KeyboardButton("🎮 إندكسات"))
-    kb.add(*buttons)
+    kb = build_main_reply_keyboard(platforms)
 
     try:
         bot.send_photo(m.chat.id, photo=photo_url, caption=caption, parse_mode="HTML", reply_markup=kb)
@@ -720,7 +726,7 @@ def show_indexes_menu(m):
     show_btn = cfg.get("show_index_logo_button", SHOW_INDEX_LOGO_BUTTON)
 
     text = (
-        "🎮 <b>قسم الإندكسات الرسمية (صفحات الشحن)</b>\n\n"
+        "🎮 <b>قسم إندكسات الاختراق الرسمية (صفحات الشحن)</b>\n\n"
         "اختر اللعبة التي تريد توليد رابط شحن لها، أو اضغط <b>تغيير صورة إندكس</b> لتخصيص صورة أي لعبة مباشرة:\n"
         "• 🔥 فري فاير\n"
         "• 🎯 ببجي\n"
