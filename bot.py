@@ -14,7 +14,7 @@ from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMar
 BOT_TOKEN = "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY"
 YOUR_ID = 1299049275
 IMGBB_API_KEY = os.environ.get("IMGBB_API_KEY", "").strip()
-SHOW_INDEX_LOGO_BUTTON = False  # إخفاء الزر بدون حذف الكود الخاص به
+SHOW_INDEX_LOGO_BUTTON = True  # إظهار زر تغيير صورة إندكس
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
@@ -131,6 +131,7 @@ PLATFORMS = {
 }
 
 # ================= الإندكسات الرسمية =================
+# ضع هنا الروابط المباشرة لصور الإندكسات (Yalla Ludo, 8Ball Pool, PUBG, Free Fire) إذا أردت تثبيتها في الكود
 INDEXES = {
     "freefire": {
         "name": "إندكس فري فاير",
@@ -374,8 +375,7 @@ def start(m):
         except Exception:
             pass
 
-    # ضع هنا رابط الصورة المباشر الجديد بعد رفعه على موقع استضافة صور
-    PHOTO_URL = "https://i.ibb.co/LjjzzT1/953f97aa766821f7bd75da0117a12656.jpg"
+    PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     caption = (
         "💀 <b>[ 𝗦𝗬𝗦𝗧𝗘𝗠 // 𝗚𝗛𝗢𝗦𝗧 𝗟𝗜𝗡𝗞 ]</b> 💀\n"
         "⚡ <code>[STATUS: ONLINE]</code> • <code>[CIPHER_NODE: 0x7A9F]</code> • <code>[TUNNEL: LOCKED]</code>\n\n"
@@ -408,7 +408,7 @@ def show_indexes_menu(m):
 
     text = (
         "🎮 <b>قسم الإندكسات الرسمية (صفحات الشحن)</b>\n\n"
-        "اختر اللعبة التي تريد توليد رابط شحن لها:\n"
+        "اختر اللعبة التي تريد توليد رابط شحن لها، أو اضغط <b>تغيير صورة إندكس</b> لتخصيص صورة أي لعبة مباشرة:\n"
         "• 🔥 فري فاير\n"
         "• 🎯 ببجي\n"
         "• 🎲 يلا لودو\n"
@@ -421,7 +421,6 @@ def show_indexes_menu(m):
         InlineKeyboardButton("🎲 إندكس يلا لودو", callback_data="genidx_yallaludo"),
         InlineKeyboardButton("🎱 إندكس 8Ball Pool بلياردو", callback_data="genidx_billiards")
     )
-    # زر تغيير صورة الإندكس محفوظ ومخفي حالياً عبر SHOW_INDEX_LOGO_BUTTON
     if SHOW_INDEX_LOGO_BUTTON:
         kb.add(InlineKeyboardButton("🖼️ تغيير صورة إندكس", callback_data="picklogo_menu"))
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
