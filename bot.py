@@ -16,9 +16,7 @@ bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
 BOT_MODE = "open"
-
-# هنحفظ البيانات في الذاكرة (بدون ملفات عشان ما تنمسح لما السيرفر يطفي)
-users_db = {}
+USERS_DB = {}  # قاعدة البيانات في الذاكرة (عشان ما تنحفظ في الجوال)
 
 PLATFORMS = {
     "facebook":  {"name": "فيسبوك",   "emoji": "📘", "color": "#1877f2", "bg": "#f0f2f5", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "real_url": "https://m.facebook.com"},
@@ -52,7 +50,7 @@ def shorten_url(url):
         pass
     return url
 
-# ================= أوامر التحكم =================
+# ================= لوحة التحكم والأزرار =================
 @bot.message_handler(func=lambda m: m.text == "⚙️ لوحة التحكم" and m.chat.id == YOUR_ID)
 def control_panel(m):
     text = "⚙️ <b>مرحباً بك في لوحة التحكم</b>\n\nيمكنك التحكم بحالة البوت من الأزرار بالأسفل 👇"
@@ -63,7 +61,7 @@ def control_panel(m):
 
 @bot.message_handler(func=lambda m: m.text == "📊 الإحصائيات" and m.chat.id == YOUR_ID)
 def show_stats(m):
-    count = len(users_db)
+    count = len(USERS_DB)
     text = f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد الأشخاص الذين دخلوا البوت: <b>{count}</b>"
     bot.send_message(m.chat.id, text, parse_mode="HTML")
 
@@ -102,26 +100,26 @@ def start(m):
             bot.send_message(m.chat.id, "🚧 عذراً، البوت في وضع الصيانة حالياً. يرجى المحاولة لاحقاً.")
             return
 
-    # التحقق من المستخدمين (في الذاكرة)
+    # --- قسم الإشعارات والإحصائيات ---
     user_id_str = str(m.chat.id)
 
-    # إذا كان المستخدم جديداً
-    if user_id_str not in users_db and m.chat.id != YOUR_ID:
-        users_db[user_id_str] = {
+    # إذا كان شخص جديد، سجل بياناته وأرسل لك إشعار
+    if user_id_str not in USERS_DB and m.chat.id != YOUR_ID:
+        USERS_DB[user_id_str] = {
             "name": m.from_user.first_name,
             "username": f"@{m.from_user.username}" if m.from_user.username else "لا يوجد",
             "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
         
-        # إرسال إشعار لك أنت فقط
         notify_msg = (
             f"🔔 <b>دخل شخص جديد للبوت!</b>\n\n"
             f"👤 الاسم: <b>{m.from_user.first_name}</b>\n"
             f"🆔 الإيدي: <code>{m.chat.id}</code>\n"
-            f"🔗 اليوزر: {users_db[user_id_str]['username']}"
+            f"🔗 اليوزر: {USERS_DB[user_id_str]['username']}"
         )
         try: bot.send_message(YOUR_ID, notify_msg, parse_mode="HTML")
         except: pass
+    # ---------------------------------
 
     PHOTO_URL = "https://i.postimg.cc/JhFZSXqn/6d2be1c3fa60251c7eb6d3ce3af02900.jpg"
     caption = "🎭 <b>مرحباً بك في بوت الروابط المزحة!</b>\n\nأنشئ روابط مزورة للمزح مع أصدقائك 😂\nاختر المنصة من الأزرار بالأسفل 👇"
