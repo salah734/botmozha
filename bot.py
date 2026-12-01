@@ -20,6 +20,10 @@ FREE_INDEXES = {"freefire"}
 FREE_DAILY_SHORTEN_LIMIT = 5
 FREE_SAVED_POSTS_LIMIT = 3
 
+FREE_MENU_NOTICE = (
+    "<b>⚠️ هذه النسخة مجانية وفيها بعض الأشياء فقط، لتفعيل النسخة المدفوعة VIP اكتب اشتراك أو مدفوع.</b>"
+)
+
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
 MAIN_POST_MAKER_BTN = "📝 منشئ المنشورات"
@@ -52,7 +56,10 @@ POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
 WELCOME_BTN_DEV = "👨🏻‍🔧 مراسلة المطور"
 WELCOME_BTN_REQ_ACTIVATE_VIP = "🔱طلب او تفعيل النسخة VIP 🔱"
 SUB_BTN_LOCKED = "🔱طلب او تفعيل النسخة VIP 🔱"
-SUB_WORDS = {"اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع", "vip", "VIP", "تفعيل", "طلب تفعيل"}
+SUB_WORDS = {
+    "اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع",
+    "مدفوع", "المدفوع", "vip", "VIP", "تفعيل", "طلب تفعيل"
+}
 
 VIP_PAY_BTN_PAYPAL = "💳 PayPal"
 VIP_PAY_BTN_REDOTPAY = "🪙 RedotPay"
@@ -832,7 +839,7 @@ def build_locked_inline_keyboard():
 def is_subscription_word(text):
     if not text: return False
     c = text.strip().replace("ـ", "").lower()
-    return c in {w.lower() for w in SUB_WORDS} or "اشتراك" in c or "إشتراك" in c or "تفعيل" in c
+    return c in {w.lower() for w in SUB_WORDS} or "اشتراك" in c or "إشتراك" in c or "مدفوع" in c or "تفعيل" in c
 
 def send_subscription_reply(chat_id):
     text = (
@@ -1088,11 +1095,11 @@ def send_admin_panel(chat_id):
 def check_user_access(m, is_callback=False):
     if m.chat.id == YOUR_ID or BOT_MODE == "open": return True
     if is_callback:
-        try: bot.answer_callback_query(m.id, "⛔ البوت غير متاح حالياً. أرسل كلمة اشتراك.")
+        try: bot.answer_callback_query(m.id, "⛔ البوت غير متاح حالياً. أرسل كلمة اشتراك أو مدفوع.")
         except Exception: pass
     else:
         lbl = "مغلق حالياً لأمر طارئ" if BOT_MODE == "locked" else "في وضع الصيانة حالياً"
-        bot.send_message(m.chat.id, f"<b>⚠️ عذراً، البوت {lbl}.</b>\n<b>🔱 يمكنك طلب أو تفعيل النسخة VIP عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code>.</b>", parse_mode="HTML", reply_markup=build_locked_inline_keyboard())
+        bot.send_message(m.chat.id, f"<b>⚠️ عذراً، البوت {lbl}.</b>\n<b>🔱 يمكنك طلب أو تفعيل النسخة VIP عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code> أو <code>مدفوع</code>.</b>", parse_mode="HTML", reply_markup=build_locked_inline_keyboard())
     return False
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("pst_"))
@@ -1408,7 +1415,10 @@ def open_post_maker_menu(m):
     if not check_user_access(m): return
     is_vip = has_vip_access_for_message(m)
     qline = "🔱 صلاحية VIP: <b>غير محدود</b>" if is_vip else f"🆓 حد النسخة المجانية: <b>{len(get_user_posts(m.chat.id))}/{FREE_SAVED_POSTS_LIMIT}</b> منشورات محفوظة (للمزيد يلزم اشتراك VIP)"
-    bot.send_message(m.chat.id, f"📝 <b>منشئ المنشورات المدمجة</b>\n\nادمج <b>صورة + نص + رابط</b> مع بعض في منشور جاهز لفيسبوك وإنستغرام وتيليجرام، واحفظه لتعديله والرجوع إليه في أي وقت.\n{qline}", parse_mode="HTML", reply_markup=build_post_maker_reply_keyboard())
+    menu_txt = f"📝 <b>منشئ المنشورات المدمجة</b>\n\nادمج <b>صورة + نص + رابط</b> مع بعض في منشور جاهز لفيسبوك وإنستغرام وتيليجرام، واحفظه لتعديله والرجوع إليه في أي وقت.\n{qline}"
+    if not is_vip:
+        menu_txt = f"{FREE_MENU_NOTICE}\n\n{menu_txt}"
+    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_post_maker_reply_keyboard())
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_NEW_BTN)
 def handle_post_new_btn(m):
@@ -1434,7 +1444,11 @@ def show_platforms_submenu(m):
     record_user_activity(m)
     if not check_user_access(m): return
     _, platforms, _, _ = get_runtime_data()
-    bot.send_message(m.chat.id, "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇", parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms, is_vip=has_vip_access_for_message(m)))
+    is_vip = has_vip_access_for_message(m)
+    menu_txt = "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇"
+    if not is_vip:
+        menu_txt = f"{FREE_MENU_NOTICE}\n\n{menu_txt}"
+    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms, is_vip=is_vip))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == SHORTEN_LINKS_BTN)
 def handle_shorten_menu_button(m):
@@ -1466,7 +1480,11 @@ def show_indexes_submenu(m):
     record_user_activity(m)
     if not check_user_access(m): return
     cfg, _, indexes, _ = get_runtime_data()
-    bot.send_message(m.chat.id, "🎮 <b>إندكسات الاختراق</b>\n\nاختر الإندكس من الأزرار بالأسفل 👇", parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), is_vip=has_vip_access_for_message(m)))
+    is_vip = has_vip_access_for_message(m)
+    menu_txt = "🎮 <b>إندكسات الاختراق</b>\n\nاختر الإندكس من الأزرار بالأسفل 👇"
+    if not is_vip:
+        menu_txt = f"{FREE_MENU_NOTICE}\n\n{menu_txt}"
+    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), is_vip=is_vip))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == CHANGE_INDEX_LOGO_BTN)
 def show_logo_pick_keyboard(m):
