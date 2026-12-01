@@ -64,6 +64,8 @@ POST_CHANNELS = {
     "tiktok": "🎵 تيك توك", "twitter": "🐦 تويتر (X)", "whatsapp": "💚 واتساب", "general": "🌐 منشور عام"
 }
 
+BUSINESS_CONNECTIONS_FILE = "business_connections.json"
+
 BUSINESS_AUTO_REPLIES = {
     "وشراك": "والله لباس الحمدلله وانت الأهل بخير أنا لست هنا اترك رسالتك وسيتم الرد عليك✅👌🏻",
     "واش راك": "والله لباس الحمدلله وانت الأهل بخير أنا لست هنا اترك رسالتك وسيتم الرد عليك✅👌🏻",
@@ -164,11 +166,13 @@ def send_business_message(business_connection_id, chat_id, text):
         "parse_mode": "HTML"
     }
     resp = requests.post(url, json=payload, timeout=10)
-    resp.raise_for_status()
-    return resp.json()
+    data = resp.json() if resp.content else {}
+    if not resp.ok or not data.get("ok"):
+        raise RuntimeError(f"Telegram sendBusinessMessage failed ({resp.status_code}): {data}")
+    return data
 
 def pick_auto_reply_text(incoming_text):
-    clean = (incoming_text or "").strip().lower()
+    clean = (incoming_text or "").strip().lower().replace("ـ", "")
     for key, reply in BUSINESS_AUTO_REPLIES.items():
         if key.lower() in clean:
             return reply
@@ -1465,9 +1469,10 @@ BOT_MODE = load_bot_config().get("bot_mode", "open")
 def unified_updates_loop():
     try:
         bot.remove_webhook()
-    except Exception:
-        pass
+    except Exception as w_err:
+        print(f"remove_webhook warning: {w_err}")
     time.sleep(1.5)
+    print("Unified updates loop started (including business updates)...")
     offset = None
     allowed = [
         "message", "edited_message", "channel_post", "edited_channel_post",
@@ -1481,23 +1486,27 @@ def unified_updates_loop():
                 params["offset"] = offset
             r = requests.get(f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates", params=params, timeout=30)
             if r.status_code == 409:
+                print("409 Conflict in getUpdates: another poller is active. Retrying...")
                 time.sleep(5)
                 continue
             data = r.json() if r.status_code == 200 else {}
             if not data.get("ok"):
+                print(f"getUpdates not ok: {data}")
                 time.sleep(3)
                 continue
             for upd in data.get("result", []):
                 offset = upd["update_id"] + 1
                 if "business_connection" in upd:
                     bc = upd["business_connection"]
+                    conn_id = bc.get("id")
                     conns = load_business_connections()
-                    conns[bc["id"]] = {
+                    conns[conn_id] = {
                         "user_id": (bc.get("user") or {}).get("id"),
                         "is_enabled": bc.get("is_enabled", True),
                         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     }
                     save_business_connections(conns)
+                    print(f"Saved business_connection: {conn_id} | enabled={bc.get('is_enabled')}")
                 elif "business_message" in upd:
                     bmsg = upd["business_message"]
                     sender = bmsg.get("from") or {}
@@ -1506,13 +1515,20 @@ def unified_updates_loop():
                     conn_id = bmsg.get("business_connection_id")
                     chat_obj = bmsg.get("chat") or {}
                     chat_id = chat_obj.get("id")
+                    msg_text = bmsg.get("text", "")
+                    print(f"Received business_message | conn={conn_id} | chat={chat_id} | text={msg_text!r}")
                     conns = load_business_connections()
                     owner_id = (conns.get(conn_id) or {}).get("user_id")
                     if owner_id and sender.get("id") == owner_id:
+                        print("Skipped auto-reply because sender is the business account owner.")
                         continue
                     if conn_id and chat_id:
-                        reply_txt = pick_auto_reply_text(bmsg.get("text", ""))
-                        send_business_message(conn_id, chat_id, reply_txt)
+                        try:
+                            reply_txt = pick_auto_reply_text(msg_text)
+                            send_business_message(conn_id, chat_id, reply_txt)
+                            print(f"Sent business reply to chat {chat_id}")
+                        except Exception as send_err:
+                            print(f"Failed to send business reply: {send_err}")
                 else:
                     try:
                         bot.process_new_updates([telebot.types.Update.de_json(upd)])
