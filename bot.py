@@ -1,6 +1,6 @@
 # language: Python, file: bot_server.py, runtime: Python 3, target: Flask + pyTelegramBotAPI
 import os, json, time, copy, uuid, base64, threading, re, requests
-from datetime import datetime, timedelta
+from datetime import datetime
 from flask import Flask, request
 import telebot
 from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
@@ -64,6 +64,22 @@ POST_CHANNELS = {
     "tiktok": "🎵 تيك توك", "twitter": "🐦 تويتر (X)", "whatsapp": "💚 واتساب", "general": "🌐 منشور عام"
 }
 
+BUSINESS_AUTO_REPLIES = {
+    "وشراك": "والله لباس الحمدلله وانت الأهل بخير أنا لست هنا اترك رسالتك وسيتم الرد عليك✅👌🏻",
+    "واش راك": "والله لباس الحمدلله وانت الأهل بخير أنا لست هنا اترك رسالتك وسيتم الرد عليك✅👌🏻",
+    "صفا": "صفا الحمدلله وانت بخير أنا رد آلي خويا ول اختي السيد راه راقد  كيينوض يجاوبك ههه 😂💔",
+    "صافا": "صفا الحمدلله وانت بخير أنا رد آلي خويا ول اختي السيد راه راقد  كيينوض يجاوبك ههه 😂💔",
+    "خويا": "عينيا صفا راك مليح منيش هنا خلي كي نفتح اني نرد عليك 😁",
+    "واش": "وشواشة تنقبلك عينيك🦟😝",
+    "وش": "وشواشة تنقبلك عينيك🦟😝"
+}
+
+DEFAULT_BUSINESS_REPLY = (
+    "👋 أهلاً بك، أنا غير متواجد حالياً على الهاتف 📵✨\n"
+    "✍️ اترك رسالتك أو استفسارك هنا وسأقوم بالرد عليك بنفسي فور عودتي ⏳🤍"
+)
+
+
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
@@ -78,7 +94,8 @@ AWAITING_SHORTEN_INPUT = set()
 BROADCAST_LOCK = threading.Lock()
 ACTIVE_BROADCASTS = {}
 
-def escape_html_text(val): return (val or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+def escape_html_text(val):
+    return (val or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 def build_user_welcome_bar(m):
     u = m.from_user if m and m.from_user else None
@@ -130,6 +147,32 @@ def record_user_activity(m):
     elif uname != "لا يوجد" and users[uid_str].get("username") != uname:
         users[uid_str].update({"username": uname, "name": fname})
         save_users(users)
+
+# ================= نظام المحادثة الآلية (Telegram Business / Secretary Mode) =================
+def load_business_connections():
+    return load_json_dict(BUSINESS_CONNECTIONS_FILE)
+
+def save_business_connections(data):
+    save_json_dict(BUSINESS_CONNECTIONS_FILE, data)
+
+def send_business_message(business_connection_id, chat_id, text):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    payload = {
+        "business_connection_id": business_connection_id,
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML"
+    }
+    resp = requests.post(url, json=payload, timeout=10)
+    resp.raise_for_status()
+    return resp.json()
+
+def pick_auto_reply_text(incoming_text):
+    clean = (incoming_text or "").strip().lower()
+    for key, reply in BUSINESS_AUTO_REPLIES.items():
+        if key.lower() in clean:
+            return reply
+    return DEFAULT_BUSINESS_REPLY
 
 # ================= نظام صلاحيات النسخة المدفوعة (VIP) بالوقت والدائم =================
 def load_vip_data():
@@ -1419,17 +1462,67 @@ p {{ color: #666; font-size: 14px; margin: 0; }}</style></head>
 
 BOT_MODE = load_bot_config().get("bot_mode", "open")
 
-def start_polling():
-    try: bot.remove_webhook()
-    except Exception: pass
+def unified_updates_loop():
+    try:
+        bot.remove_webhook()
+    except Exception:
+        pass
     time.sleep(1.5)
+    offset = None
+    allowed = [
+        "message", "edited_message", "channel_post", "edited_channel_post",
+        "business_connection", "business_message", "edited_business_message",
+        "deleted_business_messages", "callback_query"
+    ]
     while True:
-        try: bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
-        except Exception as e:
-            print(f"Polling error: {str(e)}")
-            time.sleep(5 if "409" in str(e) or "Conflict" in str(e) else 3)
+        try:
+            params = {"timeout": 25, "allowed_updates": json.dumps(allowed)}
+            if offset is not None:
+                params["offset"] = offset
+            r = requests.get(f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates", params=params, timeout=30)
+            if r.status_code == 409:
+                time.sleep(5)
+                continue
+            data = r.json() if r.status_code == 200 else {}
+            if not data.get("ok"):
+                time.sleep(3)
+                continue
+            for upd in data.get("result", []):
+                offset = upd["update_id"] + 1
+                if "business_connection" in upd:
+                    bc = upd["business_connection"]
+                    conns = load_business_connections()
+                    conns[bc["id"]] = {
+                        "user_id": (bc.get("user") or {}).get("id"),
+                        "is_enabled": bc.get("is_enabled", True),
+                        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    }
+                    save_business_connections(conns)
+                elif "business_message" in upd:
+                    bmsg = upd["business_message"]
+                    sender = bmsg.get("from") or {}
+                    if sender.get("is_bot"):
+                        continue
+                    conn_id = bmsg.get("business_connection_id")
+                    chat_obj = bmsg.get("chat") or {}
+                    chat_id = chat_obj.get("id")
+                    conns = load_business_connections()
+                    owner_id = (conns.get(conn_id) or {}).get("user_id")
+                    if owner_id and sender.get("id") == owner_id:
+                        continue
+                    if conn_id and chat_id:
+                        reply_txt = pick_auto_reply_text(bmsg.get("text", ""))
+                        send_business_message(conn_id, chat_id, reply_txt)
+                else:
+                    try:
+                        bot.process_new_updates([telebot.types.Update.de_json(upd)])
+                    except Exception as u_err:
+                        print(f"Update dispatch error: {u_err}")
+        except Exception as exc:
+            print(f"Unified loop error: {exc}")
+            time.sleep(4)
 
-threading.Thread(target=start_polling, daemon=True).start()
+threading.Thread(target=unified_updates_loop, daemon=True).start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
