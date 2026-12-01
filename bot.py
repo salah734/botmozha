@@ -120,6 +120,10 @@ PRESENCE_STATE = {
     "last_check_source": "env/init"
 }
 
+# تتبع آخر وقت أرسلت فيه أنت رسالة يدوياً في كل محادثة (chat_id -> timestamp)
+OWNER_CHAT_ACTIVITY_LOCK = threading.Lock()
+OWNER_LAST_OUTGOING_BY_CHAT = {}
+
 def is_owner_user(m_or_call) -> bool:
     uid = None
     if hasattr(m_or_call, "from_user") and m_or_call.from_user:
@@ -204,6 +208,25 @@ def mark_owner_manual_activity():
         PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         PRESENCE_STATE["last_check_source"] = "owner_outgoing_message"
 
+def mark_owner_chat_activity(chat_id: int | str | None):
+    if chat_id is None:
+        return
+    with OWNER_CHAT_ACTIVITY_LOCK:
+        OWNER_LAST_OUTGOING_BY_CHAT[str(chat_id)] = time.time()
+    mark_owner_manual_activity()
+
+def is_chat_in_owner_cooldown(chat_id: int | str | None) -> tuple[bool, int | None]:
+    if chat_id is None:
+        return False, None
+    with OWNER_CHAT_ACTIVITY_LOCK:
+        last_ts = OWNER_LAST_OUTGOING_BY_CHAT.get(str(chat_id))
+    if not last_ts:
+        return False, None
+    elapsed = int(time.time() - float(last_ts))
+    if elapsed < BUSINESS_MANUAL_COOLDOWN_SECONDS:
+        return True, elapsed
+    return False, elapsed
+
 def check_owner_online_status(conn_id: str | None = None) -> dict:
     with PRESENCE_LOCK:
         st = dict(PRESENCE_STATE)
@@ -221,12 +244,23 @@ def check_owner_online_status(conn_id: str | None = None) -> dict:
     st["seconds_since_manual"] = int(elapsed_manual) if (st.get("last_manual_activity_ts") or 0.0) > 0 else None
     return st
 
-def should_skip_business_reply(sender_id: int | None, owner_id: int | None, conn_id: str | None = None) -> tuple[bool, str, dict]:
+def should_skip_business_reply(
+    sender_id: int | None,
+    owner_id: int | None,
+    conn_id: str | None = None,
+    chat_id: int | str | None = None,
+) -> tuple[bool, str, dict]:
     st = check_owner_online_status(conn_id=conn_id)
 
-    if owner_id and sender_id == owner_id:
-        mark_owner_manual_activity()
+    if (owner_id and sender_id == owner_id) or (sender_id and sender_id == YOUR_ID):
+        mark_owner_chat_activity(chat_id)
         return True, "sender_is_owner", check_owner_online_status(conn_id=conn_id)
+
+    in_chat_cd, elapsed_chat = is_chat_in_owner_cooldown(chat_id)
+    st["in_chat_manual_cooldown"] = in_chat_cd
+    st["seconds_since_chat_manual"] = elapsed_chat
+    if in_chat_cd:
+        return True, "owner_replied_in_this_chat", st
 
     if st.get("auto_reply_paused"):
         return True, "auto_reply_paused", st
@@ -272,10 +306,15 @@ def process_business_message_event(bmsg: dict, deliver: bool = True) -> dict:
     conns = load_business_connections()
     owner_id = (conns.get(conn_id) or {}).get("user_id")
 
+    if sender.get("id") in {owner_id, YOUR_ID}:
+        mark_owner_chat_activity(chat_id)
+        return {"action": "skipped", "reason": "sender_is_owner", "chat_id": chat_id}
+
     skip, reason, status_info = should_skip_business_reply(
         sender_id=sender.get("id"),
         owner_id=owner_id,
-        conn_id=conn_id
+        conn_id=conn_id,
+        chat_id=chat_id,
     )
     if skip:
         return {
@@ -299,6 +338,8 @@ def process_business_message_event(bmsg: dict, deliver: bool = True) -> dict:
 def run_business_machine_test() -> dict:
     with PRESENCE_LOCK:
         backup_state = dict(PRESENCE_STATE)
+    with OWNER_CHAT_ACTIVITY_LOCK:
+        backup_chats = dict(OWNER_LAST_OUTGOING_BY_CHAT)
 
     sample_incoming = {
         "business_connection_id": "test_conn_01",
@@ -308,6 +349,9 @@ def run_business_machine_test() -> dict:
     }
 
     try:
+        with OWNER_CHAT_ACTIVITY_LOCK:
+            OWNER_LAST_OUTGOING_BY_CHAT.clear()
+
         set_owner_online_status(True, source="machine_test_online")
         res_online = process_business_message_event(sample_incoming, deliver=False)
 
@@ -319,20 +363,29 @@ def run_business_machine_test() -> dict:
             PRESENCE_STATE["last_check_source"] = "machine_test_offline"
         res_offline = process_business_message_event(sample_incoming, deliver=False)
 
+        mark_owner_chat_activity(999000111)
+        res_chat_cd = process_business_message_event(sample_incoming, deliver=False)
+
         passed = (
             res_online.get("action") == "skipped"
             and res_online.get("reason") == "owner_is_online"
             and res_offline.get("action") == "simulated_reply"
             and bool(res_offline.get("reply_text"))
+            and res_chat_cd.get("action") == "skipped"
+            and res_chat_cd.get("reason") == "owner_replied_in_this_chat"
         )
         summary = {
             "passed": passed,
             "online_test": res_online,
-            "offline_test": res_offline
+            "offline_test": res_offline,
+            "chat_cooldown_test": res_chat_cd
         }
-        print(f"[MACHINE TEST] passed={passed} | online={res_online.get('action')} ({res_online.get('reason')}) | offline={res_offline.get('action')}")
+        print(f"[MACHINE TEST] passed={passed} | online={res_online.get('action')} ({res_online.get('reason')}) | offline={res_offline.get('action')} | chat_cd={res_chat_cd.get('reason')}")
         return summary
     finally:
+        with OWNER_CHAT_ACTIVITY_LOCK:
+            OWNER_LAST_OUTGOING_BY_CHAT.clear()
+            OWNER_LAST_OUTGOING_BY_CHAT.update(backup_chats)
         with PRESENCE_LOCK:
             PRESENCE_STATE.clear()
             PRESENCE_STATE.update(backup_state)
@@ -372,6 +425,7 @@ def _apply_owner_presence_action(chat_id: int, action: str):
             f"🧪 <b>نتيجة اختبار الآلة:</b> <code>{res.get('passed')}</code>\n"
             f"• عند الاتصال: <code>{res.get('online_test', {}).get('action')}</code> ({res.get('online_test', {}).get('reason')})\n"
             f"• عند عدم الاتصال: <code>{res.get('offline_test', {}).get('action')}</code>\n"
+            f"• بعد مراسلتك للشخص: <code>{res.get('chat_cooldown_test', {}).get('reason')}</code>\n"
             f"• الحالة الحالية: <b>{'متصل 🟢' if st.get('is_online') else 'غير متصل ⚫'}</b>",
             parse_mode="HTML",
             reply_markup=build_main_reply_keyboard(chat_id)
