@@ -28,6 +28,10 @@ SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع"
 
+# زر تبديل جميع مزايا وأزرار VIP دفعة واحدة (فتح ✅ / قفل ⛔)
+VIP_TOGGLE_ALL_BTN_OPEN = "🔓 فتح كل مزايا VIP ✅"
+VIP_TOGGLE_ALL_BTN_LOCK = "🔒 قفل كل مزايا VIP ⛔"
+
 # أزرار المالك الخاصة بالحضور والرد الآلي واختبار الآلة (تظهر للمالك فقط مثل /start)
 OWNER_ONLINE_BTN = "🟢 وضع متصل (إيقاف الرد الآلي)"
 OWNER_OFFLINE_BTN = "⚫ وضع غير متصل (تفعيل الرد الآلي)"
@@ -377,11 +381,12 @@ def _apply_owner_presence_action(chat_id: int, action: str):
             reply_markup=build_main_reply_keyboard(chat_id)
         )
 
-# ================= نظام صلاحيات النسخة المدفوعة (VIP) بالوقت والدائم =================
+# ================= نظام صلاحيات النسخة المدفوعة (VIP) بالوقت والدائم + فتح/قفل الكل دفعة واحدة =================
 def load_vip_data():
     data = load_json_dict(VIP_USERS_FILE)
     data["ids"] = data.get("ids") if isinstance(data.get("ids"), dict) else {}
     data["usernames"] = data.get("usernames") if isinstance(data.get("usernames"), dict) else {}
+    data["all_unlocked"] = data.get("all_unlocked") if isinstance(data.get("all_unlocked"), dict) else {}
     return data
 
 def save_vip_data(data): save_json_dict(VIP_USERS_FILE, data)
@@ -415,6 +420,7 @@ def purge_expired_vip_entries(vip=None):
     for k, v in list(data.get("ids", {}).items()):
         if _is_entry_expired(v, now_ts):
             data["ids"].pop(k, None)
+            data.get("all_unlocked", {}).pop(k, None)
             expired_ids.append(k)
             changed = True
     for uk, uv in list(data.get("usernames", {}).items()):
@@ -425,6 +431,29 @@ def purge_expired_vip_entries(vip=None):
     if changed and vip is None:
         save_vip_data(data)
     return data, changed
+
+def is_vip_all_features_open(user_id, username=None) -> bool:
+    if not is_vip_user(user_id, username):
+        return False
+    vip = load_vip_data()
+    key = str(user_id)
+    if key in vip.get("all_unlocked", {}):
+        return bool(vip["all_unlocked"][key])
+    return True
+
+def set_vip_all_features_open(user_id: int, unlocked: bool) -> bool:
+    vip = load_vip_data()
+    vip["all_unlocked"][str(user_id)] = bool(unlocked)
+    save_vip_data(vip)
+    return bool(unlocked)
+
+def toggle_vip_all_features(user_id: int) -> bool:
+    vip = load_vip_data()
+    key = str(user_id)
+    cur = bool(vip.get("all_unlocked", {}).get(key, True))
+    vip["all_unlocked"][key] = not cur
+    save_vip_data(vip)
+    return not cur
 
 def parse_duration_text(raw_dur):
     s = (raw_dur or "").strip().lower().replace("ـ", "")
@@ -539,6 +568,7 @@ def grant_vip_access(identifier, duration_seconds=None, duration_label="دائم
             "duration_label": duration_label,
             "expires_at": expires_at
         }
+        vip["all_unlocked"][str(uid_int)] = True
     if uname:
         vip["usernames"][uname.lstrip("@").lower()] = {
             "user_id": uid_int,
@@ -555,6 +585,7 @@ def revoke_vip_access(identifier):
     removed = False
     if uid_int is not None and str(uid_int) in vip["ids"]:
         vip["ids"].pop(str(uid_int), None)
+        vip.get("all_unlocked", {}).pop(str(uid_int), None)
         removed = True
     if uname and uname.lstrip("@").lower() in vip["usernames"]:
         vip["usernames"].pop(uname.lstrip("@").lower(), None)
@@ -576,7 +607,11 @@ def is_vip_user(user_id, username=None):
     return active
 
 def has_vip_access_for_message(m):
-    return is_vip_user(m.chat.id if m and m.chat else 0, m.from_user.username if (m and m.from_user) else None)
+    uid = m.chat.id if (m and m.chat) else 0
+    uname = m.from_user.username if (m and m.from_user) else None
+    if uid == YOUR_ID:
+        return is_vip_all_features_open(uid, uname)
+    return is_vip_user(uid, uname) and is_vip_all_features_open(uid, uname)
 
 def list_vip_members():
     vip, changed = purge_expired_vip_entries()
@@ -584,7 +619,8 @@ def list_vip_members():
         save_vip_data(vip)
     lines = []
     for uid_str, info in vip.get("ids", {}).items():
-        lines.append(f"• 🆔 <code>{uid_str}</code> | 🔗 {info.get('username', 'لا يوجد')} | {_format_entry_expiry(info)}")
+        all_st = "✅ الكل مفتوح" if vip.get("all_unlocked", {}).get(uid_str, True) else "⛔ الكل مقفول"
+        lines.append(f"• 🆔 <code>{uid_str}</code> | 🔗 {info.get('username', 'لا يوجد')} | {all_st} | {_format_entry_expiry(info)}")
     for uname_key, info in vip.get("usernames", {}).items():
         if info.get("user_id") is None or str(info.get("user_id")) not in vip.get("ids", {}):
             lines.append(f"• 🔗 @{uname_key} | 🆔 غير محدد بعد | {_format_entry_expiry(info)}")
@@ -613,7 +649,8 @@ def finalize_vip_grant_message(chat_id, identifier, duration_seconds, duration_l
             bot.send_message(
                 uid_int,
                 f"<b>🔱 مبروك! تم تفعيل صلاحيات النسخة المدفوعة VIP لحسابك، والآن ظهرت لك جميع الميزات والصلاحيات تلقائياً.</b>{u_exp}",
-                parse_mode="HTML"
+                parse_mode="HTML",
+                reply_markup=build_main_reply_keyboard(uid_int)
             )
         except Exception:
             pass
@@ -707,7 +744,10 @@ DEFAULT_PLATFORMS = {
     "youtube": {"name": "يوتيوب", "emoji": "▶️", "color": "#ff0000", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #ff0000 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff5e3a 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a0000 0%, #140505 100%)", "real_url": "https://m.youtube"},
     "linkedin": {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "bg_blur": "radial-gradient(circle at 25% 25%, #0a66c2 0%, transparent 55%), radial-gradient(circle at 80% 35%, #378fe9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #063566 0%, #050d17 100%)", "real_url": "https://www.linkedin.com"},
     "pinterest": {"name": "بنترست", "emoji": "📍", "color": "#e60023", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "bg_blur": "radial-gradient(circle at 25% 25%, #e60023 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff4d6d 0%, transparent 55%), radial-gradient(circle at 50% 85%, #780012 0%, #140407 100%)", "real_url": "https://www.pinterest.com"},
-    "google": {"name": "جوجل", "emoji": "🔍", "color": "#4285f4", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #4285f4 0%, transparent 48%), radial-gradient(circle at 80% 25%, #ea4335 0%, transparent 48%), radial-gradient(circle at 75% 80%, #fbbc05 0%, transparent 50%), radial-gradient(circle at 25% 80%, #34a853 0%, #0b101b 100%)", "real_url": "https://accounts.google.com"}
+    "google": {"name": "جوجل", "emoji": "🔍", "color": "#4285f4", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #4285f4 0%, transparent 48%), radial-gradient(circle at 80% 25%, #ea4335 0%, transparent 48%), radial-gradient(circle at 75% 80%, #fbbc05 0%, transparent 50%), radial-gradient(circle at 25% 80%, #34a853 0%, #0b101b 100%)", "real_url": "https://accounts.google.com"},
+    "netflix": {"name": "نتفليكس", "emoji": "🎬", "color": "#e50914", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Netflix_2015_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #e50914 0%, transparent 55%), radial-gradient(circle at 80% 35%, #b20710 0%, transparent 55%), radial-gradient(circle at 50% 85%, #1f0507 0%, #09090b 100%)", "real_url": "https://www.netflix.com/login"},
+    "messenger": {"name": "ماسنجر", "emoji": "💬", "color": "#0084ff", "logo": "https://upload.wikimedia.org/wikipedia/commons/b/be/Facebook_Messenger_logo_2020.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #0084ff 0%, transparent 55%), radial-gradient(circle at 80% 35%, #a033ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a254d 0%, #070c17 100%)", "real_url": "https://www.messenger.com"},
+    "hotmail": {"name": "هوتميل", "emoji": "✉️", "color": "#0078d4", "logo": "https://upload.wikimedia.org/wikipedia/commons/d/df/Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #0078d4 0%, transparent 55%), radial-gradient(circle at 80% 35%, #50e6ff 0%, transparent 50%), radial-gradient(circle at 50% 85%, #082d4d 0%, #060d17 100%)", "real_url": "https://login.live.com"}
 }
 
 DEFAULT_INDEXES = {
@@ -881,10 +921,14 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
         ACTIVE_BROADCASTS[job_key] = w
         w.start()
 
-def build_main_reply_keyboard(chat_id=None):
+def build_main_reply_keyboard(chat_id=None, username=None):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
     kb.row(KeyboardButton(MAIN_POST_MAKER_BTN))
+    if chat_id is not None and is_vip_user(chat_id, username):
+        all_open = is_vip_all_features_open(chat_id, username)
+        vip_toggle_lbl = VIP_TOGGLE_ALL_BTN_LOCK if all_open else VIP_TOGGLE_ALL_BTN_OPEN
+        kb.row(KeyboardButton(vip_toggle_lbl))
     if chat_id == YOUR_ID:
         kb.row(KeyboardButton(OWNER_ONLINE_BTN), KeyboardButton(OWNER_OFFLINE_BTN))
         kb.row(KeyboardButton(OWNER_TOGGLE_PAUSE_BTN), KeyboardButton(OWNER_STATUS_TEST_BTN))
@@ -1294,7 +1338,27 @@ def start(m):
     cfg, _, _, _ = get_runtime_data()
     try: bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_welcome_inline_keyboard())
     except Exception: bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_welcome_inline_keyboard())
-    bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
+    uname = m.from_user.username if m.from_user else None
+    bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id, uname))
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in {VIP_TOGGLE_ALL_BTN_OPEN, VIP_TOGGLE_ALL_BTN_LOCK})
+def handle_vip_toggle_all_button(m):
+    uid = m.chat.id
+    uname = m.from_user.username if m.from_user else None
+    if not is_vip_user(uid, uname):
+        send_vip_locked_notice(uid, "التحكم في جميع مزايا VIP دفعة واحدة")
+        return
+    now_open = toggle_vip_all_features(uid)
+    status_msg = (
+        "🔓 <b>تم فتح جميع أزرار ومزايا VIP دفعة واحدة ✅</b>\n"
+        "• جميع المنصات والإندكسات مفتوحة\n"
+        "• زر تغيير صور الإندكسات مفعّل\n"
+        "• اختصار الروابط وحفظ المنشورات بدون قيود"
+        if now_open else
+        "🔒 <b>تم قفل جميع أزرار ومزايا VIP دفعة واحدة ⛔</b>\n"
+        "• عادت الواجهة إلى الوضع المجاني المحدود حتى تضغط على <b>🔓 فتح كل مزايا VIP ✅</b>"
+    )
+    bot.send_message(uid, status_msg, parse_mode="HTML", reply_markup=build_main_reply_keyboard(uid, uname))
 
 @bot.message_handler(commands=["online", "offline", "status_test"])
 def handle_presence_commands(m):
@@ -1333,7 +1397,8 @@ def back_to_main_menu(m):
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     record_user_activity(m)
     if not check_user_access(m): return
-    bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
+    uname = m.from_user.username if m.from_user else None
+    bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id, uname))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_POST_MAKER_BTN)
 def open_post_maker_menu(m):
