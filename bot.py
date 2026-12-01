@@ -27,6 +27,18 @@ SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
 BACK_MAIN_BTN = "⬅️ رجوع"
 
+# أزرار المالك الخاصة بالحضور والرد الآلي واختبار الآلة (تظهر للمالك فقط مثل /start)
+OWNER_ONLINE_BTN = "🟢 وضع متصل (إيقاف الرد الآلي)"
+OWNER_OFFLINE_BTN = "⚫ وضع غير متصل (تفعيل الرد الآلي)"
+OWNER_TOGGLE_PAUSE_BTN = "⏸️ إيقاف/تشغيل الرد الآلي مؤقتاً"
+OWNER_STATUS_TEST_BTN = "🧪 اختبار حالة والرد الآلي"
+OWNER_KEYBOARD_BUTTONS = {
+    OWNER_ONLINE_BTN,
+    OWNER_OFFLINE_BTN,
+    OWNER_TOGGLE_PAUSE_BTN,
+    OWNER_STATUS_TEST_BTN,
+}
+
 POST_NEW_BTN = "➕ إنشاء منشور جديد"
 POST_SAVED_BTN = "📂 منشوراتي المحفوظة"
 POST_SKIP_BTN = "⏭️ تخطي هذه الخطوة"
@@ -106,6 +118,16 @@ PRESENCE_STATE = {
     "last_checked_at": None,
     "last_check_source": "env/init"
 }
+
+def is_owner_user(m_or_call) -> bool:
+    uid = None
+    if hasattr(m_or_call, "from_user") and m_or_call.from_user:
+        uid = m_or_call.from_user.id
+    elif hasattr(m_or_call, "chat") and m_or_call.chat:
+        uid = m_or_call.chat.id
+    elif hasattr(m_or_call, "message") and m_or_call.message and m_or_call.message.chat:
+        uid = m_or_call.message.chat.id
+    return uid == YOUR_ID
 
 def escape_html_text(val):
     return (val or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -333,6 +355,46 @@ def run_business_machine_test() -> dict:
         with PRESENCE_LOCK:
             PRESENCE_STATE.clear()
             PRESENCE_STATE.update(backup_state)
+
+def _apply_owner_presence_action(chat_id: int, action: str):
+    if action == "online":
+        st = set_owner_online_status(True, source="owner_btn:online")
+        bot.send_message(
+            chat_id,
+            f"🟢 تم تعيين حالتك كـ <b>متصل (Online)</b> — الرد الآلي متوقف حالياً.\n🕒 <code>{st['last_checked_at']}</code>",
+            parse_mode="HTML",
+            reply_markup=build_main_reply_keyboard(chat_id)
+        )
+    elif action == "offline":
+        st = set_owner_online_status(False, source="owner_btn:offline")
+        bot.send_message(
+            chat_id,
+            f"⚫ تم تعيين حالتك كـ <b>غير متصل (Offline)</b> — الرد الآلي نشط.\n🕒 <code>{st['last_checked_at']}</code>",
+            parse_mode="HTML",
+            reply_markup=build_main_reply_keyboard(chat_id)
+        )
+    elif action == "toggle_pause":
+        with PRESENCE_LOCK:
+            PRESENCE_STATE["auto_reply_paused"] = not bool(PRESENCE_STATE.get("auto_reply_paused"))
+            paused = PRESENCE_STATE["auto_reply_paused"]
+        bot.send_message(
+            chat_id,
+            f"{'⏸️ تم إيقاف الرد الآلي مؤقتاً.' if paused else '▶️ تم تشغيل الرد الآلي مجدداً.'}",
+            parse_mode="HTML",
+            reply_markup=build_main_reply_keyboard(chat_id)
+        )
+    elif action == "test":
+        res = run_business_machine_test()
+        st = check_owner_online_status()
+        bot.send_message(
+            chat_id,
+            f"🧪 <b>نتيجة اختبار الآلة:</b> <code>{res.get('passed')}</code>\n"
+            f"• عند الاتصال: <code>{res.get('online_test', {}).get('action')}</code> ({res.get('online_test', {}).get('reason')})\n"
+            f"• عند عدم الاتصال: <code>{res.get('offline_test', {}).get('action')}</code>\n"
+            f"• الحالة الحالية: <b>{'متصل 🟢' if st.get('is_online') else 'غير متصل ⚫'}</b>",
+            parse_mode="HTML",
+            reply_markup=build_main_reply_keyboard(chat_id)
+        )
 
 # ================= نظام صلاحيات النسخة المدفوعة (VIP) بالوقت والدائم =================
 def load_vip_data():
@@ -842,7 +904,10 @@ def build_main_reply_keyboard(chat_id=None):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
     kb.row(KeyboardButton(MAIN_POST_MAKER_BTN))
-    if chat_id == YOUR_ID: kb.row(KeyboardButton(MAIN_ADMIN_BTN))
+    if chat_id == YOUR_ID:
+        kb.row(KeyboardButton(OWNER_ONLINE_BTN), KeyboardButton(OWNER_OFFLINE_BTN))
+        kb.row(KeyboardButton(OWNER_TOGGLE_PAUSE_BTN), KeyboardButton(OWNER_STATUS_TEST_BTN))
+        kb.row(KeyboardButton(MAIN_ADMIN_BTN))
     return kb
 
 def build_post_maker_reply_keyboard():
@@ -1252,24 +1317,29 @@ def start(m):
 
 @bot.message_handler(commands=["online", "offline", "status_test"])
 def handle_presence_commands(m):
-    if not m.from_user or m.from_user.id != YOUR_ID:
+    if not is_owner_user(m):
         return
     cmd = (m.text or "").strip().split()[0].lower()
     if cmd == "/online":
-        st = set_owner_online_status(True, source="cmd:/online")
-        bot.send_message(m.chat.id, f"🟢 تم تعيين حالتك كـ <b>متصل (Online)</b> — الرد الآلي متوقف حالياً.\n🕒 {st['last_checked_at']}", parse_mode="HTML")
+        _apply_owner_presence_action(m.chat.id, "online")
     elif cmd == "/offline":
-        st = set_owner_online_status(False, source="cmd:/offline")
-        bot.send_message(m.chat.id, f"⚫ تم تعيين حالتك كـ <b>غير متصل (Offline)</b> — الرد الآلي نشط.\n🕒 {st['last_checked_at']}", parse_mode="HTML")
+        _apply_owner_presence_action(m.chat.id, "offline")
     elif cmd == "/status_test":
-        res = run_business_machine_test()
-        bot.send_message(
-            m.chat.id,
-            f"🧪 <b>نتيجة اختبار الآلة:</b> <code>{res.get('passed')}</code>\n"
-            f"• عند الاتصال: <code>{res.get('online_test', {}).get('action')}</code> ({res.get('online_test', {}).get('reason')})\n"
-            f"• عند عدم الاتصال: <code>{res.get('offline_test', {}).get('action')}</code>",
-            parse_mode="HTML"
-        )
+        _apply_owner_presence_action(m.chat.id, "test")
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in OWNER_KEYBOARD_BUTTONS)
+def handle_owner_keyboard_buttons(m):
+    if not is_owner_user(m):
+        return
+    txt = m.text.strip()
+    if txt == OWNER_ONLINE_BTN:
+        _apply_owner_presence_action(m.chat.id, "online")
+    elif txt == OWNER_OFFLINE_BTN:
+        _apply_owner_presence_action(m.chat.id, "offline")
+    elif txt == OWNER_TOGGLE_PAUSE_BTN:
+        _apply_owner_presence_action(m.chat.id, "toggle_pause")
+    elif txt == OWNER_STATUS_TEST_BTN:
+        _apply_owner_presence_action(m.chat.id, "test")
 
 @bot.message_handler(func=lambda m: bool(m.text) and is_subscription_word(m.text))
 def handle_subscription_message(m):
