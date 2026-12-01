@@ -1,7 +1,7 @@
 # language: Python, file: bot_server.py, runtime: Python 3, target: Flask + pyTelegramBotAPI
 import os, json, time, copy, uuid, base64, threading, re, requests
 from datetime import datetime
-from flask import Flask, request
+from flask import Flask, request, jsonify
 import telebot
 from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 
@@ -65,6 +65,7 @@ POST_CHANNELS = {
 }
 
 BUSINESS_CONNECTIONS_FILE = "business_connections.json"
+BUSINESS_MANUAL_COOLDOWN_SECONDS = int(os.environ.get("BUSINESS_MANUAL_COOLDOWN_SECONDS", "600"))
 
 BUSINESS_AUTO_REPLIES = {
     "وشراك": "والله لباس الحمدلله وانت الأهل بخير أنا لست هنا اترك رسالتك وسيتم الرد عليك✅👌🏻",
@@ -95,6 +96,16 @@ LAST_GENERATED_LINK = {}
 AWAITING_SHORTEN_INPUT = set()
 BROADCAST_LOCK = threading.Lock()
 ACTIVE_BROADCASTS = {}
+
+# حالة الاتصال والرد الآلي لحساب Business / المالك
+PRESENCE_LOCK = threading.Lock()
+PRESENCE_STATE = {
+    "is_online": os.environ.get("OWNER_IS_ONLINE", "0").strip().lower() in {"1", "true", "yes", "on"},
+    "auto_reply_paused": False,
+    "last_manual_activity_ts": 0.0,
+    "last_checked_at": None,
+    "last_check_source": "env/init"
+}
 
 def escape_html_text(val):
     return (val or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -150,12 +161,70 @@ def record_user_activity(m):
         users[uid_str].update({"username": uname, "name": fname})
         save_users(users)
 
-# ================= نظام المحادثة الآلية (Telegram Business / Secretary Mode) =================
+# ================= نظام المحادثة الآلية + فحص الحالة + اختبار الآلة =================
 def load_business_connections():
     return load_json_dict(BUSINESS_CONNECTIONS_FILE)
 
 def save_business_connections(data):
     save_json_dict(BUSINESS_CONNECTIONS_FILE, data)
+
+def set_owner_online_status(is_online: bool, source: str = "manual"):
+    with PRESENCE_LOCK:
+        PRESENCE_STATE["is_online"] = bool(is_online)
+        PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        PRESENCE_STATE["last_check_source"] = source
+        return dict(PRESENCE_STATE)
+
+def mark_owner_manual_activity():
+    with PRESENCE_LOCK:
+        PRESENCE_STATE["last_manual_activity_ts"] = time.time()
+        PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        PRESENCE_STATE["last_check_source"] = "owner_outgoing_message"
+
+def check_owner_online_status(conn_id: str | None = None) -> dict:
+    """
+    يفحص حالة اتصال صاحب الحساب اعتماداً على:
+    1) حالة PRESENCE_STATE المسجلة/المحدثة
+    2) آخر نشاط للاتصال في business_connections.json إذا لزم الأمر
+    """
+    with PRESENCE_LOCK:
+        st = dict(PRESENCE_STATE)
+
+    if conn_id:
+        conns = load_business_connections()
+        cinfo = conns.get(conn_id) or {}
+        if "is_online" in cinfo:
+            st["is_online"] = bool(cinfo.get("is_online"))
+            st["last_check_source"] = f"business_connection:{conn_id}"
+
+    elapsed_manual = time.time() - float(st.get("last_manual_activity_ts") or 0.0)
+    in_cooldown = (st.get("last_manual_activity_ts") or 0.0) > 0 and elapsed_manual < BUSINESS_MANUAL_COOLDOWN_SECONDS
+    st["in_manual_cooldown"] = in_cooldown
+    st["seconds_since_manual"] = int(elapsed_manual) if (st.get("last_manual_activity_ts") or 0.0) > 0 else None
+    return st
+
+def should_skip_business_reply(sender_id: int | None, owner_id: int | None, conn_id: str | None = None) -> tuple[bool, str, dict]:
+    """
+    شرط يُنفذ في بداية معالجة الرد الآلي:
+    يُرجع (True, السبب, تفاصيل_الحالة) إذا وجب إيقاف الرد الآلي،
+    أو (False, "", تفاصيل_الحالة) إذا سُمح بالرد الآلي.
+    """
+    st = check_owner_online_status(conn_id=conn_id)
+
+    if owner_id and sender_id == owner_id:
+        mark_owner_manual_activity()
+        return True, "sender_is_owner", check_owner_online_status(conn_id=conn_id)
+
+    if st.get("auto_reply_paused"):
+        return True, "auto_reply_paused", st
+
+    if st.get("is_online"):
+        return True, "owner_is_online", st
+
+    if st.get("in_manual_cooldown"):
+        return True, "owner_recent_manual_activity", st
+
+    return False, "", st
 
 def send_business_message(business_connection_id, chat_id, text):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
@@ -177,6 +246,93 @@ def pick_auto_reply_text(incoming_text):
         if key.lower() in clean:
             return reply
     return DEFAULT_BUSINESS_REPLY
+
+def process_business_message_event(bmsg: dict, deliver: bool = True) -> dict:
+    """
+    معالجة موحدة لرسائل Business مع فحص الحالة في البداية وإمكانية الاختبار دون إرسال فعلي (deliver=False).
+    """
+    sender = bmsg.get("from") or {}
+    if sender.get("is_bot"):
+        return {"action": "ignored", "reason": "sender_is_bot"}
+
+    conn_id = bmsg.get("business_connection_id")
+    chat_obj = bmsg.get("chat") or {}
+    chat_id = chat_obj.get("id")
+    msg_text = bmsg.get("text", "")
+    conns = load_business_connections()
+    owner_id = (conns.get(conn_id) or {}).get("user_id")
+
+    # --- شرط بداية الدالة: إيقاف الرد الآلي إذا كان الحساب متصلاً أو أرسل المالك مؤخراً ---
+    skip, reason, status_info = should_skip_business_reply(
+        sender_id=sender.get("id"),
+        owner_id=owner_id,
+        conn_id=conn_id
+    )
+    if skip:
+        return {
+            "action": "skipped",
+            "reason": reason,
+            "chat_id": chat_id,
+            "status": status_info
+        }
+
+    reply_txt = pick_auto_reply_text(msg_text)
+    if deliver and conn_id and chat_id:
+        send_business_message(conn_id, chat_id, reply_txt)
+
+    return {
+        "action": "replied" if deliver else "simulated_reply",
+        "chat_id": chat_id,
+        "reply_text": reply_txt,
+        "status": status_info
+    }
+
+def run_business_machine_test() -> dict:
+    """
+    اختبار الآلة (حالة الاتصال + شرط بداية الدالة + اختيار الرد الآلي)
+    ويعيد الحالة الأصلية بعد الانتهاء حتى لا يتأثر التشغيل الفعلي.
+    """
+    with PRESENCE_LOCK:
+        backup_state = dict(PRESENCE_STATE)
+
+    sample_incoming = {
+        "business_connection_id": "test_conn_01",
+        "from": {"id": 999000111, "is_bot": False},
+        "chat": {"id": 999000111},
+        "text": "واش راك"
+    }
+
+    try:
+        # 1) اختبار حالة: الحساب متصل (Online) -> يجب أن يتوقف الرد الآلي
+        set_owner_online_status(True, source="machine_test_online")
+        res_online = process_business_message_event(sample_incoming, deliver=False)
+
+        # 2) اختبار حالة: الحساب غير متصل (Offline) -> يجب أن يسمح بالرد الآلي
+        with PRESENCE_LOCK:
+            PRESENCE_STATE["is_online"] = False
+            PRESENCE_STATE["auto_reply_paused"] = False
+            PRESENCE_STATE["last_manual_activity_ts"] = 0.0
+            PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            PRESENCE_STATE["last_check_source"] = "machine_test_offline"
+        res_offline = process_business_message_event(sample_incoming, deliver=False)
+
+        passed = (
+            res_online.get("action") == "skipped"
+            and res_online.get("reason") == "owner_is_online"
+            and res_offline.get("action") == "simulated_reply"
+            and bool(res_offline.get("reply_text"))
+        )
+        summary = {
+            "passed": passed,
+            "online_test": res_online,
+            "offline_test": res_offline
+        }
+        print(f"[MACHINE TEST] passed={passed} | online={res_online.get('action')} ({res_online.get('reason')}) | offline={res_offline.get('action')}")
+        return summary
+    finally:
+        with PRESENCE_LOCK:
+            PRESENCE_STATE.clear()
+            PRESENCE_STATE.update(backup_state)
 
 # ================= نظام صلاحيات النسخة المدفوعة (VIP) بالوقت والدائم =================
 def load_vip_data():
@@ -828,7 +984,16 @@ def build_admin_inline_keyboard(cfg):
 
 def send_admin_panel(chat_id):
     cfg, _, _, _ = get_runtime_data()
-    bot.send_message(chat_id, f"⚙️ <b>لوحة التحكم</b>\n\n• زر تغيير صورة الإندكس: <b>{'ظاهر ✅' if cfg.get('show_index_logo_button', True) else 'مخفي 🙈'}</b>\n• المشتركون في النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>", parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
+    st = check_owner_online_status()
+    bot.send_message(
+        chat_id,
+        f"⚙️ <b>لوحة التحكم</b>\n\n"
+        f"• زر تغيير صورة الإندكس: <b>{'ظاهر ✅' if cfg.get('show_index_logo_button', True) else 'مخفي 🙈'}</b>\n"
+        f"• المشتركون في النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n"
+        f"• حالة اتصال الحساب (الرد الآلي): <b>{'متصل (متوقف 🛑)' if st.get('is_online') else 'غير متصل (نشط ✅)'}</b>",
+        parse_mode="HTML",
+        reply_markup=build_admin_inline_keyboard(cfg)
+    )
 
 def check_user_access(m, is_callback=False):
     if m.chat.id == YOUR_ID or BOT_MODE == "open": return True
@@ -1084,6 +1249,27 @@ def start(m):
     try: bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_welcome_inline_keyboard())
     except Exception: bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_welcome_inline_keyboard())
     bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id))
+
+@bot.message_handler(commands=["online", "offline", "status_test"])
+def handle_presence_commands(m):
+    if not m.from_user or m.from_user.id != YOUR_ID:
+        return
+    cmd = (m.text or "").strip().split()[0].lower()
+    if cmd == "/online":
+        st = set_owner_online_status(True, source="cmd:/online")
+        bot.send_message(m.chat.id, f"🟢 تم تعيين حالتك كـ <b>متصل (Online)</b> — الرد الآلي متوقف حالياً.\n🕒 {st['last_checked_at']}", parse_mode="HTML")
+    elif cmd == "/offline":
+        st = set_owner_online_status(False, source="cmd:/offline")
+        bot.send_message(m.chat.id, f"⚫ تم تعيين حالتك كـ <b>غير متصل (Offline)</b> — الرد الآلي نشط.\n🕒 {st['last_checked_at']}", parse_mode="HTML")
+    elif cmd == "/status_test":
+        res = run_business_machine_test()
+        bot.send_message(
+            m.chat.id,
+            f"🧪 <b>نتيجة اختبار الآلة:</b> <code>{res.get('passed')}</code>\n"
+            f"• عند الاتصال: <code>{res.get('online_test', {}).get('action')}</code> ({res.get('online_test', {}).get('reason')})\n"
+            f"• عند عدم الاتصال: <code>{res.get('offline_test', {}).get('action')}</code>",
+            parse_mode="HTML"
+        )
 
 @bot.message_handler(func=lambda m: bool(m.text) and is_subscription_word(m.text))
 def handle_subscription_message(m):
@@ -1348,6 +1534,20 @@ def choose_platform(m):
 @app.route("/")
 def home(): return "OK", 200
 
+@app.route("/test/business-status", methods=["GET", "POST"])
+def route_test_business_status():
+    """مسار اختبار سريع لحالة الحساب واختبار الآلة"""
+    payload = request.get_json(silent=True) or {}
+    if "is_online" in payload:
+        set_owner_online_status(bool(payload["is_online"]), source="http:/test/business-status")
+    if "auto_reply_paused" in payload:
+        with PRESENCE_LOCK:
+            PRESENCE_STATE["auto_reply_paused"] = bool(payload["auto_reply_paused"])
+    return jsonify({
+        "current_status": check_owner_online_status(),
+        "machine_test": run_business_machine_test()
+    }), 200
+
 @app.route("/p/<platform>")
 def show_platform(platform):
     _, _, indexes, all_items = get_runtime_data()
@@ -1509,26 +1709,11 @@ def unified_updates_loop():
                     print(f"Saved business_connection: {conn_id} | enabled={bc.get('is_enabled')}")
                 elif "business_message" in upd:
                     bmsg = upd["business_message"]
-                    sender = bmsg.get("from") or {}
-                    if sender.get("is_bot"):
-                        continue
-                    conn_id = bmsg.get("business_connection_id")
-                    chat_obj = bmsg.get("chat") or {}
-                    chat_id = chat_obj.get("id")
-                    msg_text = bmsg.get("text", "")
-                    print(f"Received business_message | conn={conn_id} | chat={chat_id} | text={msg_text!r}")
-                    conns = load_business_connections()
-                    owner_id = (conns.get(conn_id) or {}).get("user_id")
-                    if owner_id and sender.get("id") == owner_id:
-                        print("Skipped auto-reply because sender is the business account owner.")
-                        continue
-                    if conn_id and chat_id:
-                        try:
-                            reply_txt = pick_auto_reply_text(msg_text)
-                            send_business_message(conn_id, chat_id, reply_txt)
-                            print(f"Sent business reply to chat {chat_id}")
-                        except Exception as send_err:
-                            print(f"Failed to send business reply: {send_err}")
+                    try:
+                        outcome = process_business_message_event(bmsg, deliver=True)
+                        print(f"Business message outcome: {outcome}")
+                    except Exception as send_err:
+                        print(f"Failed to process/send business reply: {send_err}")
                 else:
                     try:
                         bot.process_new_updates([telebot.types.Update.de_json(upd)])
@@ -1541,4 +1726,6 @@ def unified_updates_loop():
 threading.Thread(target=unified_updates_loop, daemon=True).start()
 
 if __name__ == "__main__":
+    if os.environ.get("RUN_STARTUP_TEST", "1").strip().lower() in {"1", "true", "yes", "on"}:
+        run_business_machine_test()
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
