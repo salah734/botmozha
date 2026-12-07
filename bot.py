@@ -272,6 +272,10 @@ UI_TEXTS = {
         "feat_change_logos": "تغيير الصور والشعارات",
         "feat_vip_all_ctrl": "التحكم في جميع مزايا VIP دفعة واحدة",
         "feat_platform_prefix": "منصة {name}",
+        "force_sub_hdr": "<b>📢 اشتراك إجباري في القنوات</b>\n\nلفتح واستخدام أدوات البوت، يجب الاشتراك في القنوات التالية أولاً ثم الضغط على زر التحقق 👇",
+        "force_sub_btn_check": "✅ تحققت من الاشتراك",
+        "force_sub_not_done": "⚠️ لم تشترك بعد في جميع القنوات المطلوبة. يرجى الانضمام ثم المحاولة مرة أخرى.",
+        "force_sub_done": "✅ تم التحقق من اشتراكك بنجاح! يمكنك الآن استخدام الأداة.",
     },
     "en": {
         "choose_lang": (
@@ -403,6 +407,10 @@ UI_TEXTS = {
         "feat_change_logos": "Changing images and logos",
         "feat_vip_all_ctrl": "Toggling all VIP features at once",
         "feat_platform_prefix": "{name} platform",
+        "force_sub_hdr": "<b>📢 Required Channel Subscription</b>\n\nJoin the required channels below first, then tap verify 👇",
+        "force_sub_btn_check": "✅ I Have Joined",
+        "force_sub_not_done": "⚠️ You haven't joined all required channels yet.",
+        "force_sub_done": "✅ Subscription verified! You can now use the tool.",
     },
     "fr": {
         "choose_lang": (
@@ -503,6 +511,10 @@ UI_TEXTS = {
         "feat_change_logos": "Changer images et logos",
         "feat_vip_all_ctrl": "Contrôle global des options VIP",
         "feat_platform_prefix": "Plateforme {name}",
+        "force_sub_hdr": "<b>📢 Abonnement obligatoire</b>\n\nRejoignez les canaux requis puis cliquez sur vérifier 👇",
+        "force_sub_btn_check": "✅ J'ai rejoint",
+        "force_sub_not_done": "⚠️ Vous n'avez pas encore rejoint tous les canaux requis.",
+        "force_sub_done": "✅ Abonnement vérifié !",
     },
     "tr": {
         "choose_lang": (
@@ -603,6 +615,10 @@ UI_TEXTS = {
         "feat_change_logos": "Görsel ve logoları değiştirme",
         "feat_vip_all_ctrl": "Tüm VIP özelliklerini yönetme",
         "feat_platform_prefix": "{name} platformu",
+        "force_sub_hdr": "<b>📢 Zorunlu Kanal Aboneliği</b>\n\nÖnce kanallara katılın ve doğrulayın 👇",
+        "force_sub_btn_check": "✅ Katıldım",
+        "force_sub_not_done": "⚠️ Tüm zorunlu kanallara henüz katılmadınız.",
+        "force_sub_done": "✅ Abonelik doğrulandı!",
     },
     "ru": {
         "choose_lang": (
@@ -703,6 +719,10 @@ UI_TEXTS = {
         "feat_change_logos": "Смена изображений и логотипов",
         "feat_vip_all_ctrl": "Управление всеми функциями VIP",
         "feat_platform_prefix": "Платформа {name}",
+        "force_sub_hdr": "<b>📢 Обязательная подписка</b>\n\nПодпишитесь на каналы ниже и нажмите проверить 👇",
+        "force_sub_btn_check": "✅ Я подписался",
+        "force_sub_not_done": "⚠️ Вы подписались не на все обязательные каналы.",
+        "force_sub_done": "✅ Подписка подтверждена!",
     },
 }
 
@@ -826,6 +846,14 @@ def init_sqlite_storage():
                 CREATE TABLE IF NOT EXISTS business_connections (
                     conn_id TEXT PRIMARY KEY,
                     info_json TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS force_channels (
+                    chat_ref TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    invite_url TEXT NOT NULL,
+                    added_at TEXT NOT NULL
                 )
             """)
             _migrate_legacy_json_if_empty(conn)
@@ -1066,6 +1094,139 @@ def save_json_dict(filepath, data):
                             (str(cid), json.dumps(cinfo, ensure_ascii=False)),
                         )
             conn.commit()
+
+
+def list_force_channels() -> list[dict]:
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            rows = conn.execute("SELECT chat_ref, title, invite_url, added_at FROM force_channels ORDER BY rowid ASC").fetchall()
+            return [dict(r) for r in rows]
+
+
+def add_force_channel(raw_channel: str, custom_url: str | None = None) -> tuple[bool, str, dict | None]:
+    cleaned = (raw_channel or "").strip()
+    if not cleaned:
+        return False, "⚠️ أرسل معرف القناة مثل <code>@mychannel</code> أو <code>-1001234567890</code>.", None
+    if cleaned.startswith("https://t.me/") or cleaned.startswith("http://t.me/"):
+        slug = cleaned.split("t.me/", 1)[1].split("?", 1)[0].strip("/")
+        if slug and not slug.startswith("+"):
+            chat_ref = f"@{slug.lstrip('@')}"
+            invite_url = f"https://t.me/{slug.lstrip('@')}"
+        else:
+            return False, "⚠️ استخدم يوزر القناة مثل <code>@channel_name</code> أو ID القناة <code>-100...</code>.", None
+    elif cleaned.startswith("@"):
+        chat_ref = cleaned
+        invite_url = (custom_url or "").strip() or f"https://t.me/{cleaned.lstrip('@')}"
+    elif cleaned.lstrip("-").isdigit():
+        chat_ref = cleaned
+        invite_url = (custom_url or "").strip()
+        if not invite_url:
+            return False, "⚠️ عند استخدام ID القناة الرقمي، أرسل الرابط بعد مسافة مثل: <code>-1001234567890 https://t.me/+InviteHash</code>", None
+    else:
+        return False, "⚠️ صيغة غير صحيحة. أرسل <code>@channel_username</code> أو <code>-100... https://t.me/...</code>.", None
+
+    if invite_url and not invite_url.startswith(("http://", "https://")):
+        invite_url = f"https://t.me/{invite_url.lstrip('@')}"
+
+    title = chat_ref
+    try:
+        chat_obj = bot.get_chat(chat_ref)
+        if getattr(chat_obj, "title", None):
+            title = chat_obj.title
+        if not invite_url and getattr(chat_obj, "username", None):
+            invite_url = f"https://t.me/{chat_obj.username}"
+    except Exception:
+        pass
+
+    if not invite_url:
+        return False, "⚠️ لم يتم العثور على رابط القناة. أرسل الرابط مثل: <code>-1001234567890 https://t.me/+abc</code>", None
+
+    item = {
+        "chat_ref": chat_ref,
+        "title": title,
+        "invite_url": invite_url,
+        "added_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO force_channels (chat_ref, title, invite_url, added_at) VALUES (?, ?, ?, ?)",
+                (item["chat_ref"], item["title"], item["invite_url"], item["added_at"]),
+            )
+            conn.commit()
+    return True, "✅ تم حفظ قناة الاشتراك الإجباري.", item
+
+
+def remove_force_channel(chat_ref: str) -> bool:
+    init_sqlite_storage()
+    with DB_LOCK:
+        with get_db_connection() as conn:
+            cur = conn.execute("DELETE FROM force_channels WHERE chat_ref = ?", (chat_ref,))
+            conn.commit()
+            return cur.rowcount > 0
+
+
+def get_unsubscribed_force_channels(user_id: int) -> list[dict]:
+    if not user_id or user_id == YOUR_ID:
+        return []
+    channels = list_force_channels()
+    if not channels:
+        return []
+    missing = []
+    for ch in channels:
+        ref = ch.get("chat_ref")
+        if not ref:
+            continue
+        target_chat = int(ref) if ref.lstrip("-").isdigit() else ref
+        try:
+            member = bot.get_chat_member(target_chat, user_id)
+            status = getattr(member, "status", "")
+            if status not in {"creator", "administrator", "member"}:
+                missing.append(ch)
+        except Exception:
+            missing.append(ch)
+    return missing
+
+
+def send_force_subscription_prompt(chat_id: int, user_id: int, missing_channels: list[dict] | None = None):
+    if missing_channels is None:
+        missing_channels = get_unsubscribed_force_channels(user_id)
+    if not missing_channels:
+        return
+    kb = InlineKeyboardMarkup(row_width=1)
+    for ch in missing_channels:
+        btn_title = f"📢 {ch.get('title') or ch.get('chat_ref')}"
+        url = ch.get("invite_url") or ""
+        if url.startswith(("http://", "https://")):
+            kb.add(InlineKeyboardButton(btn_title, url=url))
+    kb.add(InlineKeyboardButton(tr(chat_id, "force_sub_btn_check"), callback_data="fsub_verify"))
+    bot.send_message(chat_id, tr(chat_id, "force_sub_hdr"), parse_mode="HTML", reply_markup=kb)
+
+
+def ensure_force_subscribed(m_or_call, is_callback: bool = False) -> bool:
+    uid = None
+    chat_id = None
+    if hasattr(m_or_call, "from_user") and m_or_call.from_user:
+        uid = m_or_call.from_user.id
+    if is_callback:
+        chat_id = m_or_call.message.chat.id if (m_or_call.message and m_or_call.message.chat) else uid
+    else:
+        chat_id = m_or_call.chat.id if (m_or_call.chat) else uid
+    if not uid or uid == YOUR_ID:
+        return True
+    missing = get_unsubscribed_force_channels(uid)
+    if not missing:
+        return True
+    if is_callback:
+        try:
+            bot.answer_callback_query(m_or_call.id, tr(chat_id or uid, "force_sub_not_done"), show_alert=True)
+        except Exception:
+            pass
+    if chat_id:
+        send_force_subscription_prompt(chat_id, uid, missing)
+    return False
 
 
 def is_owner_user(m_or_call) -> bool:
@@ -1896,6 +2057,26 @@ def send_subscription_reply(chat_id):
     bot.send_message(chat_id, tr(chat_id, "vip_sub_msg"), parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True, chat_id=chat_id))
 
 
+@bot.callback_query_handler(func=lambda call: call.data == "fsub_verify")
+def callback_verify_force_sub(call):
+    uid = call.from_user.id if call.from_user else call.message.chat.id
+    chat_id = call.message.chat.id
+    missing = get_unsubscribed_force_channels(uid)
+    if missing:
+        try:
+            bot.answer_callback_query(call.id, tr(chat_id, "force_sub_not_done"), show_alert=True)
+        except Exception:
+            pass
+        send_force_subscription_prompt(chat_id, uid, missing)
+        return
+    try:
+        bot.answer_callback_query(call.id, tr(chat_id, "force_sub_done"), show_alert=False)
+        bot.edit_message_reply_markup(chat_id=chat_id, message_id=call.message.message_id, reply_markup=None)
+    except Exception:
+        pass
+    bot.send_message(chat_id, tr(chat_id, "force_sub_done"), parse_mode="HTML", reply_markup=build_main_reply_keyboard(uid, call.from_user.username if call.from_user else None))
+
+
 @bot.callback_query_handler(func=lambda call: call.data.startswith("set_lang_"))
 def callback_select_language(call):
     lang_code = call.data.replace("set_lang_", "", 1)
@@ -2164,7 +2345,9 @@ def resolve_uploaded_logo(photo_list):
 
 def build_admin_inline_keyboard(cfg):
     toggle_label = "👁️ إخفاء زر صورة الإندكس" if cfg.get("show_index_logo_button", True) else "👁️ إظهار زر صورة الإندكس"
+    fsub_count = len(list_force_channels())
     return InlineKeyboardMarkup(row_width=2).add(
+        InlineKeyboardButton(f"📢 اشتراك إجباري ({fsub_count})", callback_data="adm_fsub_menu"),
         InlineKeyboardButton("🔱 صلاحيات VIP (آيدي/يوزر)", callback_data="adm_vip_menu"),
         InlineKeyboardButton("💳 تعديل وسائل الدفع VIP", callback_data="adm_vip_pay_menu"),
         InlineKeyboardButton("🖼️ تغيير صورة الترحيب", callback_data="adm_set_welcome_photo"),
@@ -2182,6 +2365,7 @@ def send_admin_panel(chat_id):
     bot.send_message(
         chat_id,
         f"⚙️ <b>لوحة التحكم</b>\n\n"
+        f"• قنوات الاشتراك الإجباري: <b>{len(list_force_channels())}</b>\n"
         f"• زر تغيير صورة الإندكس: <b>{'ظاهر ✅' if cfg.get('show_index_logo_button', True) else 'مخفي 🙈'}</b>\n"
         f"• المشتركون في النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n"
         f"• حالة اتصال الحساب (الرد الآلي): <b>{'متصل (متوقف 🛑)' if st.get('is_online') else 'غير متصل (نشط ✅)'}</b>\n"
@@ -2192,7 +2376,10 @@ def send_admin_panel(chat_id):
 
 
 def check_user_access(m, is_callback=False):
-    if m.chat.id == YOUR_ID or BOT_MODE == "open": return True
+    if m.chat.id == YOUR_ID or BOT_MODE == "open":
+        if not ensure_force_subscribed(m, is_callback=is_callback):
+            return False
+        return True
     if is_callback:
         try: bot.answer_callback_query(m.id, tr(m.chat.id, "bot_not_avail_cb"))
         except Exception: pass
@@ -2281,7 +2468,7 @@ def control_panel(m):
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
 def show_stats(m):
-    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{len(get_recipient_ids())}</b>\n🔱 مشتركو النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>", parse_mode="HTML")
+    bot.send_message(m.chat.id, f"📊 <b>إحصائيات البوت:</b>\n\n👥 عدد المستخدمين المسجلين: <b>{len(get_recipient_ids())}</b>\n🔱 مشتركو النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n📢 قنوات الاشتراك الإجباري: <b>{len(list_force_channels())}</b>", parse_mode="HTML")
 
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📢 إشعار جماعي" and m.from_user and m.from_user.id == YOUR_ID)
@@ -2320,6 +2507,56 @@ def callback_admin_actions(call):
         PENDING_ADMIN_EDIT.pop(chat_id, None)
         bot.answer_callback_query(call.id, "↩️ العودة")
         bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="⚙️ <b>لوحة التحكم</b>\n\nاختر القسم لتعديله 👇", parse_mode="HTML", reply_markup=build_admin_inline_keyboard(cfg))
+    elif data == "adm_fsub_menu":
+        bot.answer_callback_query(call.id, "📢 اشتراك إجباري")
+        chs = list_force_channels()
+        kb = InlineKeyboardMarkup(row_width=1)
+        kb.add(InlineKeyboardButton("➕ إضافة قناة اشتراك إجباري", callback_data="adm_fsub_add"))
+        for idx, ch in enumerate(chs):
+            kb.add(InlineKeyboardButton(f"🗑️ حذف: {ch.get('title') or ch.get('chat_ref')}", callback_data=f"adm_fsub_del_{idx}"))
+        kb.add(InlineKeyboardButton("↩️ رجوع", callback_data="adm_back"))
+        lines = [f"• <b>{escape_html_text(c.get('title'))}</b> (<code>{escape_html_text(c.get('chat_ref'))}</code>)" for c in chs]
+        bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=call.message.message_id,
+            text="📢 <b>إدارة قنوات الاشتراك الإجباري</b>\n\nلن تعمل الأدوات للمستخدمين حتى يشتركوا في القنوات التالية (ويجب أن يكون البوت مشرفاً فيها):\n\n" + ("\n".join(lines) if lines else "لا توجد قنوات مضافة حالياً."),
+            parse_mode="HTML",
+            reply_markup=kb
+        )
+    elif data == "adm_fsub_add":
+        PENDING_ADMIN_EDIT[chat_id] = {"action": "fsub_add"}
+        bot.answer_callback_query(call.id, "➕ جاهز")
+        bot.send_message(
+            chat_id,
+            "➕ <b>إضافة قناة اشتراك إجباري</b>\n\n"
+            "أرسل يوزر القناة مثل:\n<code>@my_channel</code>\n"
+            "أو معرف القناة مع رابط الدعوة:\n<code>-1001234567890 https://t.me/+InviteHash</code>",
+            parse_mode="HTML"
+        )
+    elif data.startswith("adm_fsub_del_"):
+        idx_str = data.replace("adm_fsub_del_", "", 1)
+        chs = list_force_channels()
+        try:
+            idx = int(idx_str)
+            target_ref = chs[idx]["chat_ref"]
+            remove_force_channel(target_ref)
+            bot.answer_callback_query(call.id, "🗑️ تم الحذف")
+        except Exception:
+            bot.answer_callback_query(call.id, "⚠️ تعذر الحذف")
+        new_chs = list_force_channels()
+        kb = InlineKeyboardMarkup(row_width=1)
+        kb.add(InlineKeyboardButton("➕ إضافة قناة اشتراك إجباري", callback_data="adm_fsub_add"))
+        for idx, ch in enumerate(new_chs):
+            kb.add(InlineKeyboardButton(f"🗑️ حذف: {ch.get('title') or ch.get('chat_ref')}", callback_data=f"adm_fsub_del_{idx}"))
+        kb.add(InlineKeyboardButton("↩️ رجوع", callback_data="adm_back"))
+        lines = [f"• <b>{escape_html_text(c.get('title'))}</b> (<code>{escape_html_text(c.get('chat_ref'))}</code>)" for c in new_chs]
+        bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=call.message.message_id,
+            text="📢 <b>إدارة قنوات الاشتراك الإجباري</b>\n\n" + ("\n".join(lines) if lines else "لا توجد قنوات مضافة حالياً."),
+            parse_mode="HTML",
+            reply_markup=kb
+        )
     elif data.startswith("adm_vdur_"):
         rest = data.replace("adm_vdur_", "", 1)
         idx_str, enc_id = rest.split("_", 1)
@@ -2722,7 +2959,21 @@ def handle_pending_text_edits(m):
         else: bot.send_message(m.chat.id, "⚠️ أرسل رابطاً.", parse_mode="HTML")
         return
     if m.chat.id != YOUR_ID: PENDING_ADMIN_EDIT.pop(m.chat.id, None); return
-    if act == "vip_pay_details" and tgt:
+    if act == "fsub_add":
+        PENDING_ADMIN_EDIT.pop(m.chat.id, None)
+        parts = raw.split(None, 1)
+        ch_in = parts[0]
+        url_in = parts[1].strip() if len(parts) > 1 else None
+        ok, msg_txt, ch_item = add_force_channel(ch_in, url_in)
+        if ok and ch_item:
+            bot.send_message(
+                m.chat.id,
+                f"✅ تم إضافة قناة الاشتراك الإجباري:\n• العنوان: <b>{escape_html_text(ch_item['title'])}</b>\n• المعرف: <code>{escape_html_text(ch_item['chat_ref'])}</code>\n• الرابط: {escape_html_text(ch_item['invite_url'])}",
+                parse_mode="HTML"
+            )
+        else:
+            bot.send_message(m.chat.id, msg_txt, parse_mode="HTML")
+    elif act == "vip_pay_details" and tgt:
         PENDING_ADMIN_EDIT.pop(m.chat.id, None)
         pm = cfg.setdefault("vip_payment_methods", copy.deepcopy(DEFAULT_VIP_PAYMENT_METHODS))
         if tgt not in pm: pm[tgt] = copy.deepcopy(DEFAULT_VIP_PAYMENT_METHODS.get(tgt, {"label": tgt, "title": tgt, "details": ""}))
