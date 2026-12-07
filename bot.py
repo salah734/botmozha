@@ -112,6 +112,133 @@ app = Flask(__name__)
 
 USERS_FILE, VIP_USERS_FILE, VIP_USAGE_FILE = "users.json", "vip_users.json", "vip_usage.json"
 INDEX_LOGOS_FILE, BOT_CONFIG_FILE, SAVED_POSTS_FILE = "index_logos.json", "bot_config.json", "saved_posts.json"
+USER_LANGS_FILE = "user_languages.json"
+
+SUPPORTED_LANGUAGES = {
+    "ar": {"flag": "🇩🇿", "label": "🇩🇿 العربية", "native": "العربية"},
+    "en": {"flag": "🇺🇸", "label": "🇺🇸 English", "native": "English"},
+    "fr": {"flag": "🇫🇷", "label": "🇫🇷 Français", "native": "Français"},
+    "tr": {"flag": "🇹🇷", "label": "🇹🇷 Türkçe", "native": "Türkçe"},
+    "ru": {"flag": "🇷🇺", "label": "🇷🇺 Русский", "native": "Русский"},
+}
+
+UI_TEXTS = {
+    "ar": {
+        "choose_lang": (
+            "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\n"
+            "اختر لغتك المفضلة من الأزرار بالأسفل 👇"
+        ),
+        "lang_saved": "✅ تم ضبط لغة البوت على: <b>{lang_label}</b>",
+        "welcome_title": "🃏 أهلاً بك صديقي 🃏",
+        "name_lbl": "الاسم",
+        "user_lbl": "اليوزر",
+        "pick_menu": "♠ اختر من القائمة بالأسفل 👇",
+        "platforms_btn": MAIN_PLATFORMS_BTN,
+        "indexes_btn": MAIN_INDEXES_BTN,
+        "post_maker_btn": MAIN_POST_MAKER_BTN,
+        "shorten_btn": SHORTEN_LINKS_BTN,
+        "change_logo_btn": CHANGE_INDEX_LOGO_BTN,
+        "back_btn": BACK_MAIN_BTN,
+        "dev_btn": WELCOME_BTN_DEV,
+        "vip_btn": WELCOME_BTN_REQ_ACTIVATE_VIP,
+        "platforms_hdr": "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇",
+        "indexes_hdr": "🎮 <b>إندكسات الاختراق</b>\n\nاختر الإندكس من الأزرار بالأسفل 👇",
+        "post_hdr": "📝 <b>منشئ المنشورات المدمجة</b>\n\nادمج <b>صورة + نص + رابط</b> مع بعض في منشور جاهز لفيسبوك وإنستغرام وتيليجرام، واحفظه لتعديله والرجوع إليه في أي وقت.",
+        "free_notice": FREE_MENU_NOTICE,
+    },
+    "en": {
+        "choose_lang": (
+            "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\n"
+            "Select your preferred language from the buttons below 👇"
+        ),
+        "lang_saved": "✅ Bot language set to: <b>{lang_label}</b>",
+        "welcome_title": "🃏 Welcome MY FRIEND 🃏",
+        "name_lbl": "Name",
+        "user_lbl": "Username",
+        "pick_menu": "♠ Choose from the menu below 👇",
+        "platforms_btn": "🌐 Access Links 📵",
+        "indexes_btn": "🎮 Game Indexes",
+        "post_maker_btn": "📝 Post Maker",
+        "shorten_btn": "✂️ Shorten Links",
+        "change_logo_btn": "🖼️ Change Index Logo",
+        "back_btn": "⬅️ Back",
+        "dev_btn": "👨🏻‍🔧 Contact Developer",
+        "vip_btn": "🔱 Request or Activate VIP 🔱",
+        "platforms_hdr": "🌐 <b>Access Links 📵</b>\n\nChoose a platform to generate its link 👇",
+        "indexes_hdr": "🎮 <b>Game Indexes</b>\n\nChoose an index from the buttons below 👇",
+        "post_hdr": "📝 <b>Post Maker</b>\n\nCombine <b>image + text + link</b> into a ready post and save it anytime.",
+        "free_notice": "<b>⚠️ This is a free version with limited features. To activate VIP, type اشتراك or مدفوع.</b>",
+    },
+    "fr": {
+        "choose_lang": (
+            "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\n"
+            "Choisissez votre langue préférée via les boutons ci-dessous 👇"
+        ),
+        "lang_saved": "✅ Langue du bot définie sur : <b>{lang_label}</b>",
+        "welcome_title": "🃏 Bienvenue MON AMI 🃏",
+        "name_lbl": "Nom",
+        "user_lbl": "Pseudo",
+        "pick_menu": "♠ Choisissez dans le menu ci-dessous 👇",
+        "platforms_btn": "🌐 Liens d'accès 📵",
+        "indexes_btn": "🎮 Index de jeux",
+        "post_maker_btn": "📝 Créateur de posts",
+        "shorten_btn": "✂️ Raccourcir liens",
+        "change_logo_btn": "🖼️ Changer logo index",
+        "back_btn": "⬅️ Retour",
+        "dev_btn": "👨🏻‍🔧 Contacter le développeur",
+        "vip_btn": "🔱 Demander ou activer VIP 🔱",
+        "platforms_hdr": "🌐 <b>Liens d'accès 📵</b>\n\nChoisissez une plateforme pour générer le lien 👇",
+        "indexes_hdr": "🎮 <b>Index de jeux</b>\n\nChoisissez un index dans les boutons ci-dessous 👇",
+        "post_hdr": "📝 <b>Créateur de posts</b>\n\nCombinez <b>image + texte + lien</b> et sauvegardez vos posts.",
+        "free_notice": "<b>⚠️ Version gratuite avec fonctionnalités limitées. Pour activer VIP, écrivez اشتراك ou مدفوع.</b>",
+    },
+    "tr": {
+        "choose_lang": (
+            "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\n"
+            "Aşağıdaki butonlardan dilinizi seçin 👇"
+        ),
+        "lang_saved": "✅ Bot dili ayarlandı: <b>{lang_label}</b>",
+        "welcome_title": "🃏 Hoş Geldin DOSTUM 🃏",
+        "name_lbl": "İsim",
+        "user_lbl": "Kullanıcı adı",
+        "pick_menu": "♠ Aşağıdaki menüden seçin 👇",
+        "platforms_btn": "🌐 Erişim Bağlantıları 📵",
+        "indexes_btn": "🎮 Oyun İndeksleri",
+        "post_maker_btn": "📝 Gönderi Oluşturucu",
+        "shorten_btn": "✂️ Bağlantı Kısalt",
+        "change_logo_btn": "🖼️ İndeks Logosu Değiştir",
+        "back_btn": "⬅️ Geri",
+        "dev_btn": "👨🏻‍🔧 Geliştiriciyle İletişim",
+        "vip_btn": "🔱 VIP İste veya Aktifleştir 🔱",
+        "platforms_hdr": "🌐 <b>Erişim Bağlantıları 📵</b>\n\nBağlantı oluşturmak için bir platform seçin 👇",
+        "indexes_hdr": "🎮 <b>Oyun İndeksleri</b>\n\nAşağıdaki butonlardan bir indeks seçin 👇",
+        "post_hdr": "📝 <b>Gönderi Oluşturucu</b>\n\n<b>Görsel + metin + bağlantıyı</b> birleştirip kaydedin.",
+        "free_notice": "<b>⚠️ Bu ücretsiz sürümdür ve özellikleri sınırlıdır. VIP için اشتراك veya مدفوع yazın.</b>",
+    },
+    "ru": {
+        "choose_lang": (
+            "<b>🌐 اختر لغة البوت قبل البدء / Choose the bot language</b>\n\n"
+            "Выберите язык с помощью кнопок ниже 👇"
+        ),
+        "lang_saved": "✅ Язык бота установлен: <b>{lang_label}</b>",
+        "welcome_title": "🃏 Добро пожаловать ДРУГ 🃏",
+        "name_lbl": "Имя",
+        "user_lbl": "Юзернейм",
+        "pick_menu": "♠ Выберите пункт меню ниже 👇",
+        "platforms_btn": "🌐 Ссылки доступа 📵",
+        "indexes_btn": "🎮 Индексы игр",
+        "post_maker_btn": "📝 Конструктор постов",
+        "shorten_btn": "✂️ Сократить ссылки",
+        "change_logo_btn": "🖼️ Сменить логотип индекса",
+        "back_btn": "⬅️ Назад",
+        "dev_btn": "👨🏻‍🔧 Написать разработчику",
+        "vip_btn": "🔱 Запросить или активировать VIP 🔱",
+        "platforms_hdr": "🌐 <b>Ссылки доступа 📵</b>\n\nВыберите платформу для создания ссылки 👇",
+        "indexes_hdr": "🎮 <b>Индексы игр</b>\n\nВыберите индекс на кнопках ниже 👇",
+        "post_hdr": "📝 <b>Конструктор постов</b>\n\nОбъединяйте <b>фото + текст + ссылку</b> и сохраняйте посты.",
+        "free_notice": "<b>⚠️ Это бесплатная версия с ограничениями. Для активации VIP напишите اشتراك или مدفوع.</b>",
+    },
+}
 
 BOT_MODE = "open"
 PENDING_ADMIN_EDIT = {}
@@ -144,20 +271,6 @@ def is_owner_user(m_or_call) -> bool:
 def escape_html_text(val):
     return (val or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-def build_user_welcome_bar(m):
-    u = m.from_user if m and m.from_user else None
-    raw_name = (u.first_name or u.last_name or "صديقنا").strip() if u else "صديقنا"
-    uname = f"@{u.username.lstrip('@')}" if (u and u.username) else "بدون يوزر"
-    safe_name, safe_uname = escape_html_text(raw_name), escape_html_text(uname)
-    return (
-        f"╔════════════════════╗\n"
-        f"   <b>🃏 Welcome MY FRIEND 🃏</b>\n"
-        f"╚════════════════════╝\n"
-        f"<b>👤 الاسم:</b> <code>{safe_name}</code>\n"
-        f"<b>🔗 اليوزر:</b> <code>{safe_uname}</code>\n"
-        f"<b>♠ اختر من القائمة بالأسفل 👇</b>"
-    )
-
 def load_json_dict(filepath):
     if os.path.exists(filepath):
         try:
@@ -174,6 +287,102 @@ def save_json_dict(filepath, data):
             json.dump(data, f, ensure_ascii=False, indent=4)
     except Exception as e:
         print(f"Error saving {filepath}: {e}")
+
+def detect_phone_language(from_user) -> str:
+    raw = (getattr(from_user, "language_code", None) or "").strip().lower()
+    if raw:
+        base = raw.replace("_", "-").split("-")[0]
+        if base in SUPPORTED_LANGUAGES:
+            return base
+    return "ar"
+
+def load_user_languages() -> dict:
+    return load_json_dict(USER_LANGS_FILE)
+
+def set_user_language(user_id: int, lang_code: str) -> str:
+    code = lang_code if lang_code in SUPPORTED_LANGUAGES else "ar"
+    langs = load_user_languages()
+    langs[str(user_id)] = code
+    save_json_dict(USER_LANGS_FILE, langs)
+    return code
+
+def get_user_language(user_id: int, from_user=None, auto_save_detected: bool = False) -> str:
+    langs = load_user_languages()
+    uid_str = str(user_id)
+    if uid_str in langs and langs[uid_str] in SUPPORTED_LANGUAGES:
+        return langs[uid_str]
+    detected = detect_phone_language(from_user)
+    if auto_save_detected and user_id:
+        langs[uid_str] = detected
+        save_json_dict(USER_LANGS_FILE, langs)
+    return detected
+
+def tr(chat_id: int, key: str, from_user=None, **kwargs) -> str:
+    lang = get_user_language(chat_id, from_user=from_user)
+    tpl = UI_TEXTS.get(lang, UI_TEXTS["ar"]).get(key) or UI_TEXTS["ar"].get(key, "")
+    return tpl.format(**kwargs) if kwargs else tpl
+
+def any_ui_button_set(key: str) -> set:
+    return {UI_TEXTS[lang][key] for lang in UI_TEXTS if key in UI_TEXTS[lang]}
+
+def build_language_picker_keyboard() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        InlineKeyboardButton(SUPPORTED_LANGUAGES["en"]["label"], callback_data="set_lang_en"),
+        InlineKeyboardButton(SUPPORTED_LANGUAGES["ar"]["label"], callback_data="set_lang_ar"),
+        InlineKeyboardButton(SUPPORTED_LANGUAGES["fr"]["label"], callback_data="set_lang_fr"),
+        InlineKeyboardButton(SUPPORTED_LANGUAGES["tr"]["label"], callback_data="set_lang_tr"),
+        InlineKeyboardButton(SUPPORTED_LANGUAGES["ru"]["label"], callback_data="set_lang_ru"),
+    )
+    return kb
+
+def send_language_selection_prompt(chat_id: int):
+    bot.send_message(
+        chat_id,
+        UI_TEXTS["ar"]["choose_lang"],
+        parse_mode="HTML",
+        reply_markup=build_language_picker_keyboard(),
+    )
+
+def build_user_welcome_bar(m, from_user=None):
+    u = from_user or (m.from_user if m and m.from_user else None)
+    chat_id = u.id if u else (m.chat.id if m and m.chat else 0)
+    raw_name = (u.first_name or u.last_name or "Friend").strip() if u else "Friend"
+    uname = f"@{u.username.lstrip('@')}" if (u and u.username) else "-"
+    safe_name, safe_uname = escape_html_text(raw_name), escape_html_text(uname)
+    return (
+        f"╔════════════════════╗\n"
+        f"   <b>{tr(chat_id, 'welcome_title', from_user=u)}</b>\n"
+        f"╚════════════════════╝\n"
+        f"<b>👤 {tr(chat_id, 'name_lbl', from_user=u)}:</b> <code>{safe_name}</code>\n"
+        f"<b>🔗 {tr(chat_id, 'user_lbl', from_user=u)}:</b> <code>{safe_uname}</code>\n"
+        f"<b>{tr(chat_id, 'pick_menu', from_user=u)}</b>"
+    )
+
+def send_main_home_for_user(chat_id: int, message_obj=None, from_user=None):
+    cfg, _, _, _ = get_runtime_data()
+    uname = from_user.username if from_user else None
+    try:
+        bot.send_photo(
+            chat_id,
+            photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO),
+            caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION),
+            parse_mode="HTML",
+            reply_markup=build_welcome_inline_keyboard(chat_id),
+        )
+    except Exception:
+        bot.send_message(
+            chat_id,
+            cfg.get("caption", DEFAULT_WELCOME_CAPTION),
+            parse_mode="HTML",
+            reply_markup=build_welcome_inline_keyboard(chat_id),
+        )
+    bot.send_message(
+        chat_id,
+        build_user_welcome_bar(message_obj, from_user=from_user),
+        parse_mode="HTML",
+        reply_markup=build_main_reply_keyboard(chat_id, uname),
+    )
 
 def load_users(): return load_json_dict(USERS_FILE)
 def save_users(users): save_json_dict(USERS_FILE, users)
@@ -674,7 +883,7 @@ def consume_free_shorten_quota(chat_id):
     save_json_dict(VIP_USAGE_FILE, usage)
     return True, FREE_DAILY_SHORTEN_LIMIT - entry["count"]
 
-def build_vip_payment_keyboard(include_dev=True):
+def build_vip_payment_keyboard(include_dev=True, chat_id=None):
     kb = InlineKeyboardMarkup(row_width=2)
     kb.add(
         InlineKeyboardButton(VIP_PAY_BTN_PAYPAL, callback_data="vip_pay_paypal"),
@@ -683,7 +892,7 @@ def build_vip_payment_keyboard(include_dev=True):
         InlineKeyboardButton(VIP_PAY_BTN_FLEXI, callback_data="vip_pay_flexi")
     )
     if include_dev:
-        kb.add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
+        kb.add(InlineKeyboardButton(tr(chat_id or 0, "dev_btn"), url=DEV_URL))
     return kb
 
 def send_vip_locked_notice(chat_id, feature_name):
@@ -698,7 +907,7 @@ def send_vip_locked_notice(chat_id, feature_name):
         f"<b>• اختصار الروابط وحفظ المنشورات المدمجة بدون قيود.</b>\n\n"
         f"<b>💎 اختر وسيلة الدفع بالأسفل لطلب أو تفعيل النسخة VIP:</b>"
     )
-    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True, chat_id=chat_id))
 
 def load_custom_logos(): return load_json_dict(INDEX_LOGOS_FILE)
 def save_custom_logos(logos): save_json_dict(INDEX_LOGOS_FILE, logos)
@@ -827,14 +1036,15 @@ def get_runtime_data():
     cfg = load_bot_config()
     return cfg, cfg["platforms"], cfg["indexes"], {**cfg["platforms"], **cfg["indexes"]}
 
-def build_welcome_inline_keyboard():
+def build_welcome_inline_keyboard(chat_id=None):
+    uid = chat_id or 0
     return InlineKeyboardMarkup(row_width=1).add(
-        InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL),
-        InlineKeyboardButton(WELCOME_BTN_REQ_ACTIVATE_VIP, callback_data="vip_request_activate")
+        InlineKeyboardButton(tr(uid, "dev_btn"), url=DEV_URL),
+        InlineKeyboardButton(tr(uid, "vip_btn"), callback_data="vip_request_activate")
     )
 
-def build_locked_inline_keyboard():
-    return InlineKeyboardMarkup(row_width=1).add(InlineKeyboardButton(SUB_BTN_LOCKED, callback_data="vip_request_activate"))
+def build_locked_inline_keyboard(chat_id=None):
+    return InlineKeyboardMarkup(row_width=1).add(InlineKeyboardButton(tr(chat_id or 0, "vip_btn"), callback_data="vip_request_activate"))
 
 def is_subscription_word(text):
     if not text: return False
@@ -852,12 +1062,33 @@ def send_subscription_reply(chat_id):
         "<b>• اختصار الروابط وحفظ المنشورات بدون قيود.</b>\n\n"
         "<b>💎 اختر وسيلة الدفع بالأسفل لطلب أو تفعيل النسخة VIP:</b>"
     )
-    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True))
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True, chat_id=chat_id))
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith("set_lang_"))
+def callback_select_language(call):
+    lang_code = call.data.replace("set_lang_", "", 1)
+    if lang_code not in SUPPORTED_LANGUAGES:
+        lang_code = "ar"
+    uid = call.from_user.id if call.from_user else call.message.chat.id
+    chat_id = call.message.chat.id
+    set_user_language(uid, lang_code)
+    lang_label = SUPPORTED_LANGUAGES[lang_code]["label"]
+    bot.answer_callback_query(call.id, lang_label)
+    try:
+        bot.edit_message_reply_markup(chat_id=chat_id, message_id=call.message.message_id, reply_markup=None)
+    except Exception:
+        pass
+    bot.send_message(
+        chat_id,
+        tr(uid, "lang_saved", from_user=call.from_user, lang_label=lang_label),
+        parse_mode="HTML",
+    )
+    send_main_home_for_user(chat_id, message_obj=call.message, from_user=call.from_user)
 
 @bot.callback_query_handler(func=lambda call: call.data in {"vip_request_activate", "vip_pay_paypal", "vip_pay_redotpay", "vip_pay_baridimob", "vip_pay_flexi"})
 def callback_welcome_vip_buttons(call):
     if call.data == "vip_request_activate":
-        bot.answer_callback_query(call.id, WELCOME_BTN_REQ_ACTIVATE_VIP)
+        bot.answer_callback_query(call.id, tr(call.message.chat.id, "vip_btn", from_user=call.from_user))
         send_subscription_reply(call.message.chat.id)
         return
     mk = call.data.replace("vip_pay_", "", 1)
@@ -869,7 +1100,7 @@ def callback_welcome_vip_buttons(call):
         f"<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 وسيلة الدفع: {pm.get('title', 'الدفع')}</b>\n<b>📝 التفاصيل:</b> {pm.get('details', '')}\n\n"
         f"<b>⚠️ يلزم إتمام الدفع ثم تفعيل صلاحيات النسخة VIP من قبل الأدمن لتظهر وتُفتح على حسابك.</b>\n"
         f"<b>♠ مثال على الصلاحيات عند التفعيل: ظهور وفتح جميع المنصات والإندكسات، تغيير الصور، والاختصار والحفظ غير المحدود.</b>",
-        parse_mode="HTML", reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(WELCOME_BTN_DEV, url=DEV_URL))
+        parse_mode="HTML", reply_markup=InlineKeyboardMarkup().add(InlineKeyboardButton(tr(call.message.chat.id, "dev_btn", from_user=call.from_user), url=DEV_URL))
     )
 
 def get_recipient_ids():
@@ -929,9 +1160,10 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
         w.start()
 
 def build_main_reply_keyboard(chat_id=None, username=None):
+    uid = chat_id or 0
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    kb.row(KeyboardButton(MAIN_PLATFORMS_BTN), KeyboardButton(MAIN_INDEXES_BTN))
-    kb.row(KeyboardButton(MAIN_POST_MAKER_BTN))
+    kb.row(KeyboardButton(tr(uid, "platforms_btn")), KeyboardButton(tr(uid, "indexes_btn")))
+    kb.row(KeyboardButton(tr(uid, "post_maker_btn")))
     if chat_id is not None and is_vip_user(chat_id, username):
         all_open = is_vip_all_features_open(chat_id, username)
         vip_toggle_lbl = VIP_TOGGLE_ALL_BTN_LOCK if all_open else VIP_TOGGLE_ALL_BTN_OPEN
@@ -942,32 +1174,32 @@ def build_main_reply_keyboard(chat_id=None, username=None):
         kb.row(KeyboardButton(MAIN_ADMIN_BTN))
     return kb
 
-def build_post_maker_reply_keyboard():
-    return ReplyKeyboardMarkup(resize_keyboard=True, row_width=2).row(KeyboardButton(POST_NEW_BTN), KeyboardButton(POST_SAVED_BTN)).row(KeyboardButton(BACK_MAIN_BTN))
+def build_post_maker_reply_keyboard(chat_id=0):
+    return ReplyKeyboardMarkup(resize_keyboard=True, row_width=2).row(KeyboardButton(POST_NEW_BTN), KeyboardButton(POST_SAVED_BTN)).row(KeyboardButton(tr(chat_id, "back_btn")))
 
-def build_post_step_reply_keyboard(allow_skip=True):
+def build_post_step_reply_keyboard(allow_skip=True, chat_id=0):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     if allow_skip: kb.row(KeyboardButton(POST_SKIP_BTN))
-    return kb.row(KeyboardButton(POST_CANCEL_BTN), KeyboardButton(BACK_MAIN_BTN))
+    return kb.row(KeyboardButton(POST_CANCEL_BTN), KeyboardButton(tr(chat_id, "back_btn")))
 
-def build_platforms_reply_keyboard(platforms, is_vip=False):
+def build_platforms_reply_keyboard(platforms, is_vip=False, chat_id=0):
     kb, btns = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2), [KeyboardButton(f"{info['emoji']} {info['name']}") for k, info in platforms.items() if is_vip or k in FREE_PLATFORMS]
     for i in range(0, len(btns), 2): kb.row(*btns[i:i + 2])
-    return kb.row(KeyboardButton(SHORTEN_LINKS_BTN)).row(KeyboardButton(BACK_MAIN_BTN))
+    return kb.row(KeyboardButton(tr(chat_id, "shorten_btn"))).row(KeyboardButton(tr(chat_id, "back_btn")))
 
-def build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=False):
+def build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=False, chat_id=0):
     kb, btns = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2), [KeyboardButton(f"{info['emoji']} {info['name']}") for k, info in indexes.items() if is_vip or k in FREE_INDEXES]
     for i in range(0, len(btns), 2): kb.row(*btns[i:i + 2])
-    if show_logo_btn and is_vip: kb.row(KeyboardButton(CHANGE_INDEX_LOGO_BTN))
-    return kb.row(KeyboardButton(BACK_MAIN_BTN))
+    if show_logo_btn and is_vip: kb.row(KeyboardButton(tr(chat_id, "change_logo_btn")))
+    return kb.row(KeyboardButton(tr(chat_id, "back_btn")))
 
-def build_logo_pick_reply_keyboard(indexes):
+def build_logo_pick_reply_keyboard(indexes, chat_id=0):
     kb, btns = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2), [KeyboardButton(f"🖼️ {info['short_name']}") for info in indexes.values()]
     for i in range(0, len(btns), 2): kb.row(*btns[i:i + 2])
-    return kb.row(KeyboardButton(BACK_MAIN_BTN))
+    return kb.row(KeyboardButton(tr(chat_id, "back_btn")))
 
-def build_admin_reply_keyboard():
-    return ReplyKeyboardMarkup(resize_keyboard=True, row_width=2).row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت")).row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات")).row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(BACK_MAIN_BTN))
+def build_admin_reply_keyboard(chat_id=0):
+    return ReplyKeyboardMarkup(resize_keyboard=True, row_width=2).row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت")).row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات")).row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(tr(chat_id, "back_btn")))
 
 def format_merged_post_body(post_obj):
     parts = [x for x in ((post_obj.get("caption") or "").strip(), f"🔗 {(post_obj.get('link') or '').strip()}" if (post_obj.get("link") or "").strip() else "") if x]
@@ -1005,7 +1237,7 @@ def start_new_post_flow(chat_id):
 def send_saved_posts_list(chat_id):
     posts = get_user_posts(chat_id)
     if not posts:
-        bot.send_message(chat_id, "📂 <b>منشوراتي المحفوظة</b>\n\nلا يوجد لديك أي منشور محفوظ حالياً.\nاضغط على <b>➕ إنشاء منشور جديد</b> للبدء.", parse_mode="HTML", reply_markup=build_post_maker_reply_keyboard())
+        bot.send_message(chat_id, "📂 <b>منشوراتي المحفوظة</b>\n\nلا يوجد لديك أي منشور محفوظ حالياً.\nاضغط على <b>➕ إنشاء منشور جديد</b> للبدء.", parse_mode="HTML", reply_markup=build_post_maker_reply_keyboard(chat_id))
         return
     kb = InlineKeyboardMarkup(row_width=1)
     for p in posts[:20]:
@@ -1051,7 +1283,7 @@ def render_badge_html(page, info, is_index=False, all_items=None, indexes=None):
 def download_telegram_photo_bytes(photo_list):
     finfo = bot.get_file(photo_list[-1].file_id)
     resp = requests.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{finfo.file_path}", timeout=15)
-    resp.raise_for_status()
+    resp.raise_status()
     return resp.content, ("image/png" if os.path.splitext(finfo.file_path)[1].lower() == ".png" else "image/jpeg")
 
 def resolve_uploaded_logo(photo_list):
@@ -1099,7 +1331,7 @@ def check_user_access(m, is_callback=False):
         except Exception: pass
     else:
         lbl = "مغلق حالياً لأمر طارئ" if BOT_MODE == "locked" else "في وضع الصيانة حالياً"
-        bot.send_message(m.chat.id, f"<b>⚠️ عذراً، البوت {lbl}.</b>\n<b>🔱 يمكنك طلب أو تفعيل النسخة VIP عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code> أو <code>مدفوع</code>.</b>", parse_mode="HTML", reply_markup=build_locked_inline_keyboard())
+        bot.send_message(m.chat.id, f"<b>⚠️ عذراً، البوت {lbl}.</b>\n<b>🔱 يمكنك طلب أو تفعيل النسخة VIP عبر الزر بالأسفل أو إرسال كلمة <code>اشتراك</code> أو <code>مدفوع</code>.</b>", parse_mode="HTML", reply_markup=build_locked_inline_keyboard(m.chat.id))
     return False
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("pst_"))
@@ -1117,7 +1349,7 @@ def callback_post_maker(call):
         st["step"] = "await_photo"
         POST_BUILDER_STATE[chat_id] = st
         bot.answer_callback_query(call.id, POST_CHANNELS[ch])
-        bot.send_message(chat_id, f"✅ تم اختيار: <b>{POST_CHANNELS[ch]}</b>\n\n2️⃣ أرسل الآن <b>الصورة</b> الخاصة بالمنشور (أو رابط صورة مباشر)، أو اضغط <b>⏭️ تخطي هذه الخطوة</b>:", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True))
+        bot.send_message(chat_id, f"✅ تم اختيار: <b>{POST_CHANNELS[ch]}</b>\n\n2️⃣ أرسل الآن <b>الصورة</b> الخاصة بالمنشور (أو رابط صورة مباشر)، أو اضغط <b>⏭️ تخطي هذه الخطوة</b>:", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True, chat_id=chat_id))
     elif data.startswith("pst_open_"):
         pid = data.replace("pst_open_", "", 1)
         p = find_user_post(chat_id, pid)
@@ -1144,7 +1376,7 @@ def callback_post_maker(call):
         deleted = delete_user_post(chat_id, pid)
         if POST_BUILDER_STATE.get(chat_id, {}).get("post", {}).get("id") == pid: POST_BUILDER_STATE.pop(chat_id, None)
         bot.answer_callback_query(call.id, "🗑️ تم الحذف" if deleted else "⚠️ غير موجود")
-        bot.send_message(chat_id, "🗑️ تم حذف المنشور من المحفوظات.", reply_markup=build_post_maker_reply_keyboard())
+        bot.send_message(chat_id, "🗑️ تم حذف المنشور من المحفوظات.", reply_markup=build_post_maker_reply_keyboard(chat_id))
     elif data.startswith("pst_export_"):
         pid = data.replace("pst_export_", "", 1)
         st = POST_BUILDER_STATE.get(chat_id)
@@ -1168,13 +1400,13 @@ def callback_post_maker(call):
             pobj, is_s = copy.deepcopy(fnd), True
         POST_BUILDER_STATE[chat_id] = {"step": fld, "post": pobj, "is_saved": is_s}
         bot.answer_callback_query(call.id, "✏️ وضع التعديل")
-        bot.send_message(chat_id, prm, parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=False))
+        bot.send_message(chat_id, prm, parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=False, chat_id=chat_id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in ["لوحة التحكم", "التحكم", MAIN_ADMIN_BTN] and m.from_user and m.from_user.id == YOUR_ID)
 def control_panel(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
-    bot.send_message(m.chat.id, "⚙️ <b>لوحة التحكم</b>", parse_mode="HTML", reply_markup=build_admin_reply_keyboard())
+    bot.send_message(m.chat.id, "⚙️ <b>لوحة التحكم</b>", parse_mode="HTML", reply_markup=build_admin_reply_keyboard(m.chat.id))
     send_admin_panel(m.chat.id)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == "📊 الإحصائيات" and m.from_user and m.from_user.id == YOUR_ID)
@@ -1336,17 +1568,24 @@ def callback_admin_actions(call):
                     bot.send_message(chat_id, prm)
                 return
 
+@bot.message_handler(commands=["lang"])
+def handle_lang_command(m):
+    record_user_activity(m)
+    if not check_user_access(m):
+        return
+    send_language_selection_prompt(m.chat.id)
+
 @bot.message_handler(commands=["start"])
 def start(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
     record_user_activity(m)
     if not check_user_access(m): return
-    cfg, _, _, _ = get_runtime_data()
-    try: bot.send_photo(m.chat.id, photo=cfg.get("photo_url", DEFAULT_WELCOME_PHOTO), caption=cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_welcome_inline_keyboard())
-    except Exception: bot.send_message(m.chat.id, cfg.get("caption", DEFAULT_WELCOME_CAPTION), parse_mode="HTML", reply_markup=build_welcome_inline_keyboard())
-    uname = m.from_user.username if m.from_user else None
-    bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id, uname))
+    uid = m.from_user.id if m.from_user else m.chat.id
+    langs = load_user_languages()
+    if str(uid) not in langs:
+        get_user_language(uid, from_user=m.from_user, auto_save_detected=True)
+    send_language_selection_prompt(m.chat.id)
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in {VIP_TOGGLE_ALL_BTN_OPEN, VIP_TOGGLE_ALL_BTN_LOCK})
 def handle_vip_toggle_all_button(m):
@@ -1398,7 +1637,7 @@ def handle_subscription_message(m):
     record_user_activity(m)
     send_subscription_reply(m.chat.id)
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == BACK_MAIN_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("back_btn"))
 def back_to_main_menu(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
@@ -1407,7 +1646,7 @@ def back_to_main_menu(m):
     uname = m.from_user.username if m.from_user else None
     bot.send_message(m.chat.id, build_user_welcome_bar(m), parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id, uname))
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_POST_MAKER_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("post_maker_btn"))
 def open_post_maker_menu(m):
     for d in (PENDING_ADMIN_EDIT, POST_BUILDER_STATE): d.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
@@ -1415,10 +1654,10 @@ def open_post_maker_menu(m):
     if not check_user_access(m): return
     is_vip = has_vip_access_for_message(m)
     qline = "🔱 صلاحية VIP: <b>غير محدود</b>" if is_vip else f"🆓 حد النسخة المجانية: <b>{len(get_user_posts(m.chat.id))}/{FREE_SAVED_POSTS_LIMIT}</b> منشورات محفوظة (للمزيد يلزم اشتراك VIP)"
-    menu_txt = f"📝 <b>منشئ المنشورات المدمجة</b>\n\nادمج <b>صورة + نص + رابط</b> مع بعض في منشور جاهز لفيسبوك وإنستغرام وتيليجرام، واحفظه لتعديله والرجوع إليه في أي وقت.\n{qline}"
+    menu_txt = f"{tr(m.chat.id, 'post_hdr', from_user=m.from_user)}\n{qline}"
     if not is_vip:
-        menu_txt = f"{FREE_MENU_NOTICE}\n\n{menu_txt}"
-    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_post_maker_reply_keyboard())
+        menu_txt = f"{tr(m.chat.id, 'free_notice', from_user=m.from_user)}\n\n{menu_txt}"
+    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_post_maker_reply_keyboard(m.chat.id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_NEW_BTN)
 def handle_post_new_btn(m):
@@ -1435,9 +1674,9 @@ def handle_post_saved_btn(m):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == POST_CANCEL_BTN)
 def handle_post_cancel_btn(m):
     POST_BUILDER_STATE.pop(m.chat.id, None)
-    if check_user_access(m): bot.send_message(m.chat.id, "❌ تم إلغاء العملية.", reply_markup=build_post_maker_reply_keyboard())
+    if check_user_access(m): bot.send_message(m.chat.id, "❌ تم إلغاء العملية.", reply_markup=build_post_maker_reply_keyboard(m.chat.id))
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_PLATFORMS_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("platforms_btn"))
 def show_platforms_submenu(m):
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
@@ -1445,12 +1684,12 @@ def show_platforms_submenu(m):
     if not check_user_access(m): return
     _, platforms, _, _ = get_runtime_data()
     is_vip = has_vip_access_for_message(m)
-    menu_txt = "🌐 <b>روابط الاختراق 📵</b>\n\nاختر المنصة لتوليد رابطها 👇"
+    menu_txt = tr(m.chat.id, "platforms_hdr", from_user=m.from_user)
     if not is_vip:
-        menu_txt = f"{FREE_MENU_NOTICE}\n\n{menu_txt}"
-    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms, is_vip=is_vip))
+        menu_txt = f"{tr(m.chat.id, 'free_notice', from_user=m.from_user)}\n\n{menu_txt}"
+    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_platforms_reply_keyboard(platforms, is_vip=is_vip, chat_id=m.chat.id))
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == SHORTEN_LINKS_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("shorten_btn"))
 def handle_shorten_menu_button(m):
     if not check_user_access(m): return
     is_vip = has_vip_access_for_message(m)
@@ -1473,7 +1712,7 @@ def handle_shorten_menu_button(m):
     AWAITING_SHORTEN_INPUT.add(m.chat.id)
     bot.send_message(m.chat.id, "✂️ <b>اختصار الروابط</b>\n\nأرسل الرابط الذي تريد اختصاره الآن:", parse_mode="HTML")
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == MAIN_INDEXES_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("indexes_btn"))
 def show_indexes_submenu(m):
     POST_BUILDER_STATE.pop(m.chat.id, None)
     AWAITING_SHORTEN_INPUT.discard(m.chat.id)
@@ -1481,17 +1720,17 @@ def show_indexes_submenu(m):
     if not check_user_access(m): return
     cfg, _, indexes, _ = get_runtime_data()
     is_vip = has_vip_access_for_message(m)
-    menu_txt = "🎮 <b>إندكسات الاختراق</b>\n\nاختر الإندكس من الأزرار بالأسفل 👇"
+    menu_txt = tr(m.chat.id, "indexes_hdr", from_user=m.from_user)
     if not is_vip:
-        menu_txt = f"{FREE_MENU_NOTICE}\n\n{menu_txt}"
-    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), is_vip=is_vip))
+        menu_txt = f"{tr(m.chat.id, 'free_notice', from_user=m.from_user)}\n\n{menu_txt}"
+    bot.send_message(m.chat.id, menu_txt, parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=cfg.get("show_index_logo_button", True), is_vip=is_vip, chat_id=m.chat.id))
 
-@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() == CHANGE_INDEX_LOGO_BTN)
+@bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in any_ui_button_set("change_logo_btn"))
 def show_logo_pick_keyboard(m):
     if not check_user_access(m): return
     if not has_vip_access_for_message(m): send_vip_locked_notice(m.chat.id, "تغيير صور الإندكسات"); return
     _, _, indexes, _ = get_runtime_data()
-    bot.send_message(m.chat.id, "🖼️ <b>اختر الإندكس لتغيير صورته:</b>", parse_mode="HTML", reply_markup=build_logo_pick_reply_keyboard(indexes))
+    bot.send_message(m.chat.id, "🖼️ <b>اختر الإندكس لتغيير صورته:</b>", parse_mode="HTML", reply_markup=build_logo_pick_reply_keyboard(indexes, chat_id=m.chat.id))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip().startswith("🖼️ "))
 def handle_logo_index_choice(m):
@@ -1502,7 +1741,7 @@ def handle_logo_index_choice(m):
     ik = next((k for k, info in indexes.items() if info["short_name"] == chosen), None)
     if not ik: return
     PENDING_ADMIN_EDIT[m.chat.id] = {"action": "index_logo", "target": ik}
-    bot.send_message(m.chat.id, f"🖼️ <b>تغيير صورة {indexes[ik]['name']}</b>\n\nأرسل الصورة مباشرة أو رابطها.", parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=True))
+    bot.send_message(m.chat.id, f"🖼️ <b>تغيير صورة {indexes[ik]['name']}</b>\n\nأرسل الصورة مباشرة أو رابطها.", parse_mode="HTML", reply_markup=build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=True, chat_id=m.chat.id))
 
 @bot.message_handler(content_types=["photo"])
 def handle_photo_uploads(m):
@@ -1513,11 +1752,11 @@ def handle_photo_uploads(m):
         pst["post"]["photo"] = m.photo[-1].file_id
         if pst["step"] == "await_photo":
             pst["step"] = "await_caption"
-            bot.send_message(m.chat.id, "✅ تم استلام الصورة!\n\n3️⃣ أرسل الآن <b>نص المنشور</b> (أو اضغط تخطي):", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True))
+            bot.send_message(m.chat.id, "✅ تم استلام الصورة!\n\n3️⃣ أرسل الآن <b>نص المنشور</b> (أو اضغط تخطي):", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True, chat_id=m.chat.id))
         else:
             pst["step"] = "ready"
             if pst.get("is_saved"): pst["post"] = save_user_post_item(m.chat.id, pst["post"])
-            bot.send_message(m.chat.id, "✅ تم تحديث صورة المنشور!", reply_markup=build_post_maker_reply_keyboard())
+            bot.send_message(m.chat.id, "✅ تم تحديث صورة المنشور!", reply_markup=build_post_maker_reply_keyboard(m.chat.id))
             send_post_preview(m.chat.id, pst["post"], is_saved=pst.get("is_saved", False))
         return
     pending = PENDING_ADMIN_EDIT.get(m.chat.id)
@@ -1554,27 +1793,27 @@ def handle_post_builder_steps(m):
             bot.send_message(m.chat.id, "⚠️ أرسل صورة مباشرة أو رابط صورة يبدأ بـ http، أو اضغط <b>⏭️ تخطي هذه الخطوة</b>.", parse_mode="HTML"); return
         st["post"]["photo"] = "" if skip else raw
         st["step"] = "await_caption"
-        bot.send_message(m.chat.id, "3️⃣ أرسل الآن <b>نص المنشور</b> (أو اضغط تخطي):", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True))
+        bot.send_message(m.chat.id, "3️⃣ أرسل الآن <b>نص المنشور</b> (أو اضغط تخطي):", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True, chat_id=m.chat.id))
     elif step == "await_caption":
         st["post"]["caption"] = "" if skip else m.text
         st["step"] = "await_link"
-        bot.send_message(m.chat.id, "4️⃣ أرسل الآن <b>الرابط</b> المراد دمجه مع المنشور (أو اضغط تخطي):", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True))
+        bot.send_message(m.chat.id, "4️⃣ أرسل الآن <b>الرابط</b> المراد دمجه مع المنشور (أو اضغط تخطي):", parse_mode="HTML", reply_markup=build_post_step_reply_keyboard(allow_skip=True, chat_id=m.chat.id))
     elif step == "await_link":
         st["post"]["link"] = "" if skip else raw
         st["step"] = "ready"
-        bot.send_message(m.chat.id, "✅ تم دمج المنشور بنجاح!", reply_markup=build_post_maker_reply_keyboard())
+        bot.send_message(m.chat.id, "✅ تم دمج المنشور بنجاح!", reply_markup=build_post_maker_reply_keyboard(m.chat.id))
         send_post_preview(m.chat.id, st["post"], is_saved=False)
     elif step == "edit_photo":
         if not raw.startswith(("http://", "https://")): bot.send_message(m.chat.id, "⚠️ أرسل صورة مباشرة أو رابط صورة يبدأ بـ http."); return
         st["post"]["photo"], st["step"] = raw, "ready"
         if st.get("is_saved"): st["post"] = save_user_post_item(m.chat.id, st["post"])
-        bot.send_message(m.chat.id, "✅ تم تعديل الصورة!", reply_markup=build_post_maker_reply_keyboard())
+        bot.send_message(m.chat.id, "✅ تم تعديل الصورة!", reply_markup=build_post_maker_reply_keyboard(m.chat.id))
         send_post_preview(m.chat.id, st["post"], is_saved=st.get("is_saved", False))
     elif step in {"edit_caption", "edit_link"}:
         st["post"]["caption" if step == "edit_caption" else "link"] = m.text if step == "edit_caption" else raw
         st["step"] = "ready"
         if st.get("is_saved"): st["post"] = save_user_post_item(m.chat.id, st["post"])
-        bot.send_message(m.chat.id, "✅ تم تعديل النص!" if step == "edit_caption" else "✅ تم تعديل الرابط!", reply_markup=build_post_maker_reply_keyboard())
+        bot.send_message(m.chat.id, "✅ تم تعديل النص!" if step == "edit_caption" else "✅ تم تعديل الرابط!", reply_markup=build_post_maker_reply_keyboard(m.chat.id))
         send_post_preview(m.chat.id, st["post"], is_saved=st.get("is_saved", False))
 
 @bot.message_handler(func=lambda m: bool(m.text) and m.chat.id in PENDING_ADMIN_EDIT)
