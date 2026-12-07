@@ -444,7 +444,6 @@ def init_sqlite_storage():
             conn.execute("CREATE TABLE IF NOT EXISTS saved_posts (user_id TEXT PRIMARY KEY, posts_json TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS business_connections (conn_id TEXT PRIMARY KEY, info_json TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS force_channels (chat_ref TEXT PRIMARY KEY, title TEXT NOT NULL, invite_url TEXT NOT NULL, added_at TEXT NOT NULL)")
-            # جداول التعديلات 2 و 3
             conn.execute("CREATE TABLE IF NOT EXISTS vip_promo_codes (code TEXT PRIMARY KEY, duration_seconds INTEGER, duration_label TEXT, max_uses INTEGER NOT NULL, used_count INTEGER NOT NULL, created_at TEXT)")
             conn.execute("CREATE TABLE IF NOT EXISTS vip_promo_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, redeemed_at TEXT, PRIMARY KEY (code, user_id))")
             conn.execute("CREATE TABLE IF NOT EXISTS vip_trials (user_id TEXT PRIMARY KEY, activated_at TEXT NOT NULL)")
@@ -596,9 +595,6 @@ def save_json_dict(filepath, data):
             conn.commit()
 
 
-# ==========================================
-# دوال التعديل 2: أكواد التفعيل والفترة التجريبية
-# ==========================================
 def create_vip_promo_code(duration_seconds: int | None, duration_label: str, max_uses: int = 1, custom_code: str | None = None) -> dict:
     init_sqlite_storage()
     code = (custom_code or f"VIP-{secrets.token_hex(3).upper()}").strip().upper()
@@ -677,9 +673,6 @@ def activate_vip_trial_for_user(user_id: int) -> tuple[bool, str]:
     return True, f"🎁 <b>تم تفعيل الفترة التجريبية VIP لمدة 24 ساعة مجاناً!</b>\n⏳ تنتهي في: <code>{exp_str}</code>\n✨ تم فتح جميع المنصات والإندكسات والمزايا تلقائياً."
 
 
-# ==========================================
-# دوال التعديل 3: إحصائيات النقرات والروابط
-# ==========================================
 def record_link_event(user_id: int | str | None, page_key: str, event_type: str = "click"):
     if not user_id or not page_key:
         return
@@ -704,9 +697,6 @@ def get_user_link_stats(user_id: int) -> list[dict]:
             return [dict(r) for r in rows]
 
 
-# ==========================================
-# دوال الاشتراك الإجباري
-# ==========================================
 def list_force_channels() -> list[dict]:
     init_sqlite_storage()
     with DB_LOCK:
@@ -883,14 +873,6 @@ def check_force_subscription_details(user_id: int) -> dict:
             result["check_errors"].append({"channel": ch, "error": err_str})
 
     return result
-
-
-def get_unsubscribed_force_channels(user_id: int) -> list[dict]:
-    details = check_force_subscription_details(user_id)
-    missing = list(details["not_subscribed"])
-    for err_item in details["check_errors"]:
-        missing.append(err_item["channel"])
-    return missing
 
 
 def send_force_subscription_prompt(chat_id: int, user_id: int, details: dict | None = None):
@@ -1254,15 +1236,15 @@ def purge_expired_vip_entries(vip=None):
 
 
 def is_vip_all_features_open(user_id, username=None) -> bool:
-    if not is_vip_user(user_id, username):
-        return False
-    vip = load_vip_data()
-    return bool(vip.get("all_unlocked", {}).get(str(user_id), True))
+    if int(user_id or 0) == YOUR_ID:
+        vip = load_vip_data()
+        return bool(vip.get("all_unlocked", {}).get(str(YOUR_ID), True))
+    return is_vip_user(user_id, username)
 
 
 def toggle_vip_all_features(user_id: int) -> bool:
     vip = load_vip_data()
-    key = str(user_id)
+    key = str(YOUR_ID)
     cur = bool(vip.get("all_unlocked", {}).get(key, True))
     vip["all_unlocked"][key] = not cur
     save_vip_data(vip)
@@ -1328,7 +1310,6 @@ def grant_vip_access(identifier, duration_seconds=None, duration_label="دائم
     expires_str = datetime.fromtimestamp(expires_at).strftime("%Y-%m-%d %H:%M") if expires_at else "دائم"
     if uid_int is not None:
         vip["ids"][str(uid_int)] = {"username": uname or "لا يوجد", "granted_at": now_str, "duration_label": duration_label, "expires_at": expires_at}
-        vip["all_unlocked"][str(uid_int)] = True
     if uname:
         vip["usernames"][uname.lstrip("@").lower()] = {"user_id": uid_int, "granted_at": now_str, "duration_label": duration_label, "expires_at": expires_at}
     save_vip_data(vip)
@@ -1341,7 +1322,6 @@ def revoke_vip_access(identifier):
     removed = False
     if uid_int is not None and str(uid_int) in vip["ids"]:
         vip["ids"].pop(str(uid_int), None)
-        vip.get("all_unlocked", {}).pop(str(uid_int), None)
         removed = True
     if uname and uname.lstrip("@").lower() in vip["usernames"]:
         vip["usernames"].pop(uname.lstrip("@").lower(), None)
@@ -1351,7 +1331,7 @@ def revoke_vip_access(identifier):
 
 
 def is_vip_user(user_id, username=None):
-    if user_id == YOUR_ID: return True
+    if int(user_id or 0) == YOUR_ID: return True
     vip, changed = purge_expired_vip_entries()
     active = str(user_id) in vip.get("ids", {}) or bool(username and username.lstrip("@").lower() in vip.get("usernames", {}))
     if changed: save_vip_data(vip)
@@ -1361,7 +1341,9 @@ def is_vip_user(user_id, username=None):
 def has_vip_access_for_message(m):
     uid = m.chat.id if (m and m.chat) else 0
     uname = m.from_user.username if (m and m.from_user) else None
-    return is_vip_all_features_open(uid, uname) if uid == YOUR_ID else (is_vip_user(uid, uname) and is_vip_all_features_open(uid, uname))
+    if int(uid or 0) == YOUR_ID:
+        return is_vip_all_features_open(uid, uname)
+    return is_vip_user(uid, uname)
 
 
 def list_vip_members():
@@ -1369,8 +1351,7 @@ def list_vip_members():
     if changed: save_vip_data(vip)
     lines = []
     for uid_str, info in vip.get("ids", {}).items():
-        all_st = "✅ الكل مفتوح" if vip.get("all_unlocked", {}).get(uid_str, True) else "⛔ الكل مقفول"
-        lines.append(f"• 🆔 <code>{uid_str}</code> | 🔗 {info.get('username', 'لا يوجد')} | {all_st} | {_format_entry_expiry(info)}")
+        lines.append(f"• 🆔 <code>{uid_str}</code> | 🔗 {info.get('username', 'لا يوجد')} | {_format_entry_expiry(info)}")
     for uname_key, info in vip.get("usernames", {}).items():
         if info.get("user_id") is None or str(info.get("user_id")) not in vip.get("ids", {}):
             lines.append(f"• 🔗 @{uname_key} | 🆔 غير محدد بعد | {_format_entry_expiry(info)}")
@@ -1719,10 +1700,9 @@ def build_main_reply_keyboard(chat_id=None, username=None):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(tr(uid, "platforms_btn")), KeyboardButton(tr(uid, "indexes_btn")))
     kb.row(KeyboardButton(tr(uid, "post_maker_btn")), KeyboardButton(tr(uid, "link_stats_btn")))
-    if chat_id is not None and is_vip_user(chat_id, username):
-        vip_toggle_lbl = VIP_TOGGLE_ALL_BTN_LOCK if is_vip_all_features_open(chat_id, username) else VIP_TOGGLE_ALL_BTN_OPEN
+    if int(uid) == YOUR_ID:
+        vip_toggle_lbl = VIP_TOGGLE_ALL_BTN_LOCK if is_vip_all_features_open(uid, username) else VIP_TOGGLE_ALL_BTN_OPEN
         kb.row(KeyboardButton(vip_toggle_lbl))
-    if chat_id == YOUR_ID:
         kb.row(KeyboardButton(OWNER_ONLINE_BTN), KeyboardButton(OWNER_OFFLINE_BTN))
         kb.row(KeyboardButton(OWNER_TOGGLE_PAUSE_BTN), KeyboardButton(OWNER_STATUS_TEST_BTN))
         kb.row(KeyboardButton(MAIN_ADMIN_BTN))
@@ -2056,7 +2036,7 @@ def callback_admin_actions(call):
         codes = list_vip_promo_codes()
         kb = InlineKeyboardMarkup(row_width=1)
         kb.add(InlineKeyboardButton("➕ إنشاء كود تفعيل VIP جديد", callback_data="adm_promo_add"))
-        for idx, c in enumerate(codes[:15]):
+        for c in codes[:15]:
             kb.add(InlineKeyboardButton(f"🗑️ حذف {c['code']} ({c['used_count']}/{c['max_uses']})", callback_data=f"adm_promo_del_{c['code']}"))
         kb.add(InlineKeyboardButton("↩️ رجوع", callback_data="adm_back"))
         lines = [f"• <code>{c['code']}</code> | ⏳ {c['duration_label']} | 👥 {c['used_count']}/{c['max_uses']}" for c in codes]
@@ -2289,10 +2269,10 @@ def show_user_link_statistics(m):
 @bot.message_handler(func=lambda m: bool(m.text) and m.text.strip() in {VIP_TOGGLE_ALL_BTN_OPEN, VIP_TOGGLE_ALL_BTN_LOCK})
 def handle_vip_toggle_all_button(m):
     uid = m.chat.id
-    uname = m.from_user.username if m.from_user else None
-    if not is_vip_user(uid, uname):
-        send_vip_locked_notice(uid, tr(uid, "feat_vip_all_ctrl"))
+    sender_id = m.from_user.id if (m and m.from_user) else uid
+    if int(sender_id or 0) != YOUR_ID or int(uid or 0) != YOUR_ID:
         return
+    uname = m.from_user.username if m.from_user else None
     now_open = toggle_vip_all_features(uid)
     bot.send_message(uid, tr(uid, "vip_toggle_open") if now_open else tr(uid, "vip_toggle_lock"), parse_mode="HTML", reply_markup=build_main_reply_keyboard(uid, uname))
 
