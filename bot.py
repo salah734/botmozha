@@ -40,7 +40,7 @@ FREE_PLATFORMS = {"facebook", "instagram", "telegram", "whatsapp"}
 FREE_INDEXES = {"freefire"}
 FREE_DAILY_SHORTEN_LIMIT = 5
 FREE_SAVED_POSTS_LIMIT = 3
-VIP_TRIAL_SECONDS = 86400  # 24 ساعة
+VIP_TRIAL_SECONDS = 3600  # ساعة واحدة
 
 FREE_MENU_NOTICE = (
     "<b>⚠️ هذه النسخة مجانية وفيها بعض الأشياء فقط، لتفعيل النسخة المدفوعة VIP اكتب اشتراك أو مدفوع.</b>"
@@ -235,14 +235,14 @@ UI_TEXTS = {
             "<b>• ظهور وفتح جميع المنصات وجميع الإندكسات.</b>\n"
             "<b>• ظهور وفتح زر تغيير صور الإندكسات والشعارات.</b>\n"
             "<b>• اختصار الروابط وحفظ المنشورات بدون قيود.</b>\n\n"
-            "<b>💎 اختر وسيلة الدفع بالأسفل أو جرّب VIP مجاناً لمدة 24 ساعة، أو أدخل كود التفعيل:</b>"
+            "<b>💎 اختر وسيلة الدفع بالأسفل أو جرّب VIP مجاناً لمدة ساعة واحدة، أو أدخل كود التفعيل:</b>"
         ),
         "vip_locked_msg": (
             "<b>🔒 [ صلاحيات النسخة المدفوعة VIP ] 🔒</b>\n\n"
             "<b>♠ الميزة: {feature}</b>\n"
             "<b>⚠️ هذه الصلاحيات مخفية حالياً ولا تظهر للمستخدم إلا بعد الاشتراك وتفعيلها من طرف الإدارة.</b>\n"
             "<b>✨ بمجرد تفعيل صلاحيات VIP لحسابك ستظهر وتُفتح لك مباشرة تلقائياً.</b>\n\n"
-            "<b>💎 اختر وسيلة الدفع بالأسفل أو جرّب VIP مجاناً لمدة 24 ساعة:</b>"
+            "<b>💎 اختر وسيلة الدفع بالأسفل أو جرّب VIP مجاناً لمدة ساعة واحدة:</b>"
         ),
         "vip_pay_msg": (
             "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 وسيلة الدفع: {title}</b>\n<b>📝 التفاصيل:</b> {details}\n\n"
@@ -356,8 +356,8 @@ UI_TEXTS = {
         "short_ask_url": "✂️ <b>Shorten Links</b>\n\nSend the link you want to shorten now:",
         "logo_pick_hdr": "🖼️ <b>Choose an index to change its image:</b>",
         "logo_set_hdr": "🖼️ <b>Change {name} image</b>\n\nSend the photo directly or its URL.",
-        "vip_sub_msg": "<b>🔱 [ VIP Subscription & Activation ] 🔱</b>\n\n<b>💎 Choose a payment method, try 24h free trial, or enter a promo code:</b>",
-        "vip_locked_msg": "<b>🔒 [ VIP Feature Locked ] 🔒</b>\n\n<b>♠ Feature: {feature}</b>\n\n<b>💎 Choose a payment method or try 24h free VIP trial below:</b>",
+        "vip_sub_msg": "<b>🔱 [ VIP Subscription & Activation ] 🔱</b>\n\n<b>💎 Choose a payment method, try 1h free trial, or enter a promo code:</b>",
+        "vip_locked_msg": "<b>🔒 [ VIP Feature Locked ] 🔒</b>\n\n<b>♠ Feature: {feature}</b>\n\n<b>💎 Choose a payment method or try 1h free VIP trial below:</b>",
         "vip_pay_msg": "<b>🔱 [ {lbl} ] 🔱</b>\n\n<b>📌 Method: {title}</b>\n<b>📝 Details:</b> {details}",
         "bot_not_avail_cb": "⛔ Bot is currently unavailable. Send اشتراك or مدفوع.",
         "bot_locked_lbl": "locked for an emergency",
@@ -663,14 +663,14 @@ def activate_vip_trial_for_user(user_id: int) -> tuple[bool, str]:
     if user_id == YOUR_ID or is_vip_user(user_id):
         return False, "ℹ️ حسابك يملك صلاحيات VIP مفعّلة بالفعل."
     if has_used_vip_trial(user_id):
-        return False, "⚠️ لقد استخدمت الفترة التجريبية المجانية (24 ساعة) مسبقاً على هذا الحساب."
+        return False, "⚠️ لقد استخدمت الفترة التجريبية المجانية (ساعة واحدة) مسبقاً على هذا الحساب."
     init_sqlite_storage()
     with DB_LOCK:
         with get_db_connection() as conn:
             conn.execute("INSERT INTO vip_trials (user_id, activated_at) VALUES (?, ?)", (str(user_id), datetime.now().strftime("%Y-%m-%d %H:%M")))
             conn.commit()
-    _, _, exp_str = grant_vip_access(str(user_id), duration_seconds=VIP_TRIAL_SECONDS, duration_label="تجربة مجانية 24 ساعة")
-    return True, f"🎁 <b>تم تفعيل الفترة التجريبية VIP لمدة 24 ساعة مجاناً!</b>\n⏳ تنتهي في: <code>{exp_str}</code>\n✨ تم فتح جميع المنصات والإندكسات والمزايا تلقائياً."
+    _, _, exp_str = grant_vip_access(str(user_id), duration_seconds=VIP_TRIAL_SECONDS, duration_label="تجربة مجانية ساعة واحدة")
+    return True, f"🎁 <b>تم تفعيل الفترة التجريبية VIP لمدة ساعة واحدة مجاناً!</b>\n⏳ تنتهي في: <code>{exp_str}</code>\n✨ تم فتح جميع المنصات والإندكسات والمزايا تلقائياً."
 
 
 def record_link_event(user_id: int | str | None, page_key: str, event_type: str = "click"):
@@ -997,11 +997,15 @@ def any_ui_button_set(key: str) -> set:
 
 def build_language_picker_keyboard() -> InlineKeyboardMarkup:
     kb = InlineKeyboardMarkup(row_width=2)
-    kb.add(
-        InlineKeyboardButton(SUPPORTED_LANGUAGES["en"]["label"], callback_data="set_lang_en"),
+    kb.row(
         InlineKeyboardButton(SUPPORTED_LANGUAGES["ar"]["label"], callback_data="set_lang_ar"),
+        InlineKeyboardButton(SUPPORTED_LANGUAGES["en"]["label"], callback_data="set_lang_en"),
+    )
+    kb.row(
         InlineKeyboardButton(SUPPORTED_LANGUAGES["fr"]["label"], callback_data="set_lang_fr"),
         InlineKeyboardButton(SUPPORTED_LANGUAGES["tr"]["label"], callback_data="set_lang_tr"),
+    )
+    kb.row(
         InlineKeyboardButton(SUPPORTED_LANGUAGES["ru"]["label"], callback_data="set_lang_ru"),
     )
     return kb
@@ -1391,18 +1395,21 @@ def consume_free_shorten_quota(chat_id):
 
 
 def build_vip_payment_keyboard(include_dev=True, chat_id=None):
-    kb = InlineKeyboardMarkup(row_width=2).add(
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.row(
         InlineKeyboardButton(VIP_PAY_BTN_PAYPAL, callback_data="vip_pay_paypal"),
         InlineKeyboardButton(VIP_PAY_BTN_REDOTPAY, callback_data="vip_pay_redotpay"),
-        InlineKeyboardButton(VIP_PAY_BTN_BARIDIMOB, callback_data="vip_pay_baridimob"),
-        InlineKeyboardButton(VIP_PAY_BTN_FLEXI, callback_data="vip_pay_flexi")
     )
-    kb.add(
-        InlineKeyboardButton("🎁 تجربة مجانية 24 ساعة", callback_data="vip_free_trial"),
-        InlineKeyboardButton("🎟️ لدي كود تفعيل VIP", callback_data="vip_enter_code")
+    kb.row(
+        InlineKeyboardButton(VIP_PAY_BTN_BARIDIMOB, callback_data="vip_pay_baridimob"),
+        InlineKeyboardButton(VIP_PAY_BTN_FLEXI, callback_data="vip_pay_flexi"),
+    )
+    kb.row(
+        InlineKeyboardButton("🎁 تجربة مجانية ساعة واحدة", callback_data="vip_free_trial"),
+        InlineKeyboardButton("🎟️ لدي كود تفعيل VIP", callback_data="vip_enter_code"),
     )
     if include_dev:
-        kb.add(InlineKeyboardButton(tr(chat_id or 0, "dev_btn"), url=DEV_URL))
+        kb.row(InlineKeyboardButton(tr(chat_id or 0, "dev_btn"), url=DEV_URL))
     return kb
 
 
@@ -1547,10 +1554,10 @@ def get_runtime_data():
 
 def build_welcome_inline_keyboard(chat_id=None):
     uid = chat_id or 0
-    return InlineKeyboardMarkup(row_width=1).add(
-        InlineKeyboardButton(tr(uid, "dev_btn"), url=DEV_URL),
-        InlineKeyboardButton(tr(uid, "vip_btn"), callback_data="vip_request_activate")
-    )
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.row(InlineKeyboardButton(tr(uid, "dev_btn"), url=DEV_URL))
+    kb.row(InlineKeyboardButton(tr(uid, "vip_btn"), callback_data="vip_request_activate"))
+    return kb
 
 
 def build_locked_inline_keyboard(chat_id=None):
@@ -1696,11 +1703,11 @@ def start_broadcast_async(admin_chat_id, message_text, title, job_key="default")
 
 
 def build_main_reply_keyboard(chat_id=None, username=None):
-    uid = chat_id or 0
+    uid = int(chat_id or 0)
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     kb.row(KeyboardButton(tr(uid, "platforms_btn")), KeyboardButton(tr(uid, "indexes_btn")))
     kb.row(KeyboardButton(tr(uid, "post_maker_btn")), KeyboardButton(tr(uid, "link_stats_btn")))
-    if int(uid) == YOUR_ID:
+    if uid == YOUR_ID:
         vip_toggle_lbl = VIP_TOGGLE_ALL_BTN_LOCK if is_vip_all_features_open(uid, username) else VIP_TOGGLE_ALL_BTN_OPEN
         kb.row(KeyboardButton(vip_toggle_lbl))
         kb.row(KeyboardButton(OWNER_ONLINE_BTN), KeyboardButton(OWNER_OFFLINE_BTN))
@@ -1710,36 +1717,56 @@ def build_main_reply_keyboard(chat_id=None, username=None):
 
 
 def build_post_maker_reply_keyboard(chat_id=0):
-    return ReplyKeyboardMarkup(resize_keyboard=True, row_width=2).row(KeyboardButton(tr(chat_id, "post_new_btn")), KeyboardButton(tr(chat_id, "post_saved_btn"))).row(KeyboardButton(tr(chat_id, "back_btn")))
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    kb.row(KeyboardButton(tr(chat_id, "post_new_btn")), KeyboardButton(tr(chat_id, "post_saved_btn")))
+    kb.row(KeyboardButton(tr(chat_id, "back_btn")))
+    return kb
 
 
 def build_post_step_reply_keyboard(allow_skip=True, chat_id=0):
     kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
-    if allow_skip: kb.row(KeyboardButton(tr(chat_id, "post_skip_btn")))
-    return kb.row(KeyboardButton(tr(chat_id, "post_cancel_btn")), KeyboardButton(tr(chat_id, "back_btn")))
+    if allow_skip:
+        kb.row(KeyboardButton(tr(chat_id, "post_skip_btn")))
+    kb.row(KeyboardButton(tr(chat_id, "post_cancel_btn")), KeyboardButton(tr(chat_id, "back_btn")))
+    return kb
 
 
 def build_platforms_reply_keyboard(platforms, is_vip=False, chat_id=0):
-    kb, btns = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2), [KeyboardButton(f"{info['emoji']} {info['name']}") for k, info in platforms.items() if is_vip or k in FREE_PLATFORMS]
-    for i in range(0, len(btns), 2): kb.row(*btns[i:i + 2])
-    return kb.row(KeyboardButton(tr(chat_id, "shorten_btn"))).row(KeyboardButton(tr(chat_id, "back_btn")))
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    btns = [KeyboardButton(f"{info['emoji']} {info['name']}") for k, info in platforms.items() if is_vip or k in FREE_PLATFORMS]
+    for i in range(0, len(btns), 2):
+        kb.row(*btns[i:i + 2])
+    kb.row(KeyboardButton(tr(chat_id, "shorten_btn")))
+    kb.row(KeyboardButton(tr(chat_id, "back_btn")))
+    return kb
 
 
 def build_indexes_reply_keyboard(indexes, show_logo_btn=True, is_vip=False, chat_id=0):
-    kb, btns = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2), [KeyboardButton(f"{info['emoji']} {info['name']}") for k, info in indexes.items() if is_vip or k in FREE_INDEXES]
-    for i in range(0, len(btns), 2): kb.row(*btns[i:i + 2])
-    if show_logo_btn and is_vip: kb.row(KeyboardButton(tr(chat_id, "change_logo_btn")))
-    return kb.row(KeyboardButton(tr(chat_id, "back_btn")))
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    btns = [KeyboardButton(f"{info['emoji']} {info['name']}") for k, info in indexes.items() if is_vip or k in FREE_INDEXES]
+    for i in range(0, len(btns), 2):
+        kb.row(*btns[i:i + 2])
+    if show_logo_btn and is_vip:
+        kb.row(KeyboardButton(tr(chat_id, "change_logo_btn")))
+    kb.row(KeyboardButton(tr(chat_id, "back_btn")))
+    return kb
 
 
 def build_logo_pick_reply_keyboard(indexes, chat_id=0):
-    kb, btns = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2), [KeyboardButton(f"🖼️ {info['short_name']}") for info in indexes.values()]
-    for i in range(0, len(btns), 2): kb.row(*btns[i:i + 2])
-    return kb.row(KeyboardButton(tr(chat_id, "back_btn")))
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    btns = [KeyboardButton(f"🖼️ {info['short_name']}") for info in indexes.values()]
+    for i in range(0, len(btns), 2):
+        kb.row(*btns[i:i + 2])
+    kb.row(KeyboardButton(tr(chat_id, "back_btn")))
+    return kb
 
 
 def build_admin_reply_keyboard(chat_id=0):
-    return ReplyKeyboardMarkup(resize_keyboard=True, row_width=2).row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت")).row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات")).row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(tr(chat_id, "back_btn")))
+    kb = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    kb.row(KeyboardButton("🔒 قفل البوت"), KeyboardButton("🔓 فتح البوت"))
+    kb.row(KeyboardButton("🚧 وضع الصيانة"), KeyboardButton("📊 الإحصائيات"))
+    kb.row(KeyboardButton("📢 إشعار جماعي"), KeyboardButton(tr(chat_id, "back_btn")))
+    return kb
 
 
 def format_merged_post_body(post_obj, chat_id=0):
@@ -1750,15 +1777,25 @@ def format_merged_post_body(post_obj, chat_id=0):
 def build_post_inline_actions(post_obj, is_saved=False, chat_id=0):
     pid, link = post_obj.get("id", "draft"), (post_obj.get("link") or "").strip()
     kb = InlineKeyboardMarkup(row_width=2)
-    if link.startswith(("http://", "https://")): kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_open_link"), url=link))
-    kb.add(
+    if link.startswith(("http://", "https://")):
+        kb.row(InlineKeyboardButton(tr(chat_id, "post_btn_open_link"), url=link))
+    kb.row(
         InlineKeyboardButton(tr(chat_id, "post_btn_edit_txt"), callback_data=f"pst_edit_txt_{pid}"),
         InlineKeyboardButton(tr(chat_id, "post_btn_edit_img"), callback_data=f"pst_edit_img_{pid}"),
-        InlineKeyboardButton(tr(chat_id, "post_btn_edit_lnk"), callback_data=f"pst_edit_lnk_{pid}"),
-        InlineKeyboardButton(tr(chat_id, "post_btn_preview_clean"), callback_data=f"pst_export_{pid}")
     )
-    kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_update_save"), callback_data=f"pst_save_{pid}"), InlineKeyboardButton(tr(chat_id, "post_btn_delete"), callback_data=f"pst_del_{pid}")) if is_saved else kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_save"), callback_data=f"pst_save_{pid}"))
-    return kb.add(InlineKeyboardButton(tr(chat_id, "post_btn_saved_list"), callback_data="pst_list"))
+    kb.row(
+        InlineKeyboardButton(tr(chat_id, "post_btn_edit_lnk"), callback_data=f"pst_edit_lnk_{pid}"),
+        InlineKeyboardButton(tr(chat_id, "post_btn_preview_clean"), callback_data=f"pst_export_{pid}"),
+    )
+    if is_saved:
+        kb.row(
+            InlineKeyboardButton(tr(chat_id, "post_btn_update_save"), callback_data=f"pst_save_{pid}"),
+            InlineKeyboardButton(tr(chat_id, "post_btn_delete"), callback_data=f"pst_del_{pid}"),
+        )
+    else:
+        kb.row(InlineKeyboardButton(tr(chat_id, "post_btn_save"), callback_data=f"pst_save_{pid}"))
+    kb.row(InlineKeyboardButton(tr(chat_id, "post_btn_saved_list"), callback_data="pst_list"))
+    return kb
 
 
 def send_post_preview(chat_id, post_obj, is_saved=False, header_note=None):
@@ -1859,19 +1896,29 @@ def build_admin_inline_keyboard(cfg):
     toggle_label = "👁️ إخفاء زر صورة الإندكس" if cfg.get("show_index_logo_button", True) else "👁️ إظهار زر صورة الإندكس"
     fsub_count = len(list_force_channels())
     codes_count = len(list_vip_promo_codes())
-    return InlineKeyboardMarkup(row_width=2).add(
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.row(
         InlineKeyboardButton(f"📢 اشتراك إجباري ({fsub_count})", callback_data="adm_fsub_menu"),
         InlineKeyboardButton("🔱 صلاحيات VIP (آيدي/يوزر)", callback_data="adm_vip_menu"),
+    )
+    kb.row(
         InlineKeyboardButton(f"🎟️ أكواد تفعيل VIP ({codes_count})", callback_data="adm_promo_menu"),
         InlineKeyboardButton("💾 تصدير نسخة SQLite", callback_data="adm_export_db"),
+    )
+    kb.row(
         InlineKeyboardButton("💳 تعديل وسائل الدفع VIP", callback_data="adm_vip_pay_menu"),
+        InlineKeyboardButton(toggle_label, callback_data="adm_toggle_logo_btn"),
+    )
+    kb.row(
         InlineKeyboardButton("🖼️ تغيير صورة الترحيب", callback_data="adm_set_welcome_photo"),
         InlineKeyboardButton("✍️ تغيير نص الترحيب", callback_data="adm_set_welcome_text"),
+    )
+    kb.row(
         InlineKeyboardButton("🎮 تعديل الإندكسات", callback_data="adm_menu_indexes"),
         InlineKeyboardButton("🌐 تعديل المنصات", callback_data="adm_menu_platforms"),
-        InlineKeyboardButton(toggle_label, callback_data="adm_toggle_logo_btn"),
-        InlineKeyboardButton("🔄 استعادة الافتراضي", callback_data="adm_reset_default")
     )
+    kb.row(InlineKeyboardButton("🔄 استعادة الافتراضي", callback_data="adm_reset_default"))
+    return kb
 
 
 def send_admin_panel(chat_id):
@@ -2296,7 +2343,7 @@ def handle_owner_keyboard_buttons(m):
     elif txt == OWNER_STATUS_TEST_BTN: _apply_owner_presence_action(m.chat.id, "test")
 
 
-@bot.message_handler(func=lambda m: bool(m.text) and is_subscription_word(m.text))
+@bot.message_handler(func=lambda m: bool(m.text) and m.chat.id not in PENDING_ADMIN_EDIT and m.chat.id not in POST_BUILDER_STATE and is_subscription_word(m.text))
 def handle_subscription_message(m):
     record_user_activity(m)
     send_subscription_reply(m.chat.id)
