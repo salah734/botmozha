@@ -1,8 +1,8 @@
 import os, json, time, copy, uuid, base64, threading, re, sqlite3, secrets, requests
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from flask import Flask, request, jsonify
 import telebot
-from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton, BotCommand
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY").strip()
 YOUR_ID = 1299049275
@@ -13,6 +13,17 @@ SHOW_INDEX_LOGO_BUTTON = True
 SUCCESS_PAGE_IMAGE = "https://i.ibb.co/FbhCf54Q/23220a9d89c69fa3219c71128dd9912b.jpg"
 VICTIM_ALERT_VIDEO_URL = "https://files.catbox.moe/kmgc34.mp4"
 INSTAGRAM_LOGIN_ART_URL = "https://files.catbox.moe/3pe35h.png"
+
+# توقيت الجزائر (UTC+1) لضبط مواعيد التفعيل والانتهاء بدقة
+DZ_TZ = timezone(timedelta(hours=1))
+
+
+def now_dz() -> datetime:
+    return datetime.now(DZ_TZ)
+
+
+def format_dz_ts(ts: float) -> str:
+    return datetime.fromtimestamp(float(ts), tz=DZ_TZ).strftime("%Y-%m-%d %H:%M")
 
 
 def resolve_data_dir() -> str:
@@ -40,7 +51,7 @@ FREE_PLATFORMS = {"facebook", "instagram", "telegram", "whatsapp"}
 FREE_INDEXES = {"freefire"}
 FREE_DAILY_SHORTEN_LIMIT = 5
 FREE_SAVED_POSTS_LIMIT = 3
-VIP_TRIAL_SECONDS = 3600  # ساعة واحدة
+VIP_TRIAL_SECONDS = 3600  # ساعة واحدة بالضبط
 
 FREE_MENU_NOTICE = (
     "<b>⚠️ هذه النسخة مجانية وفيها بعض الأشياء فقط، لتفعيل النسخة المدفوعة VIP اكتب اشتراك أو مدفوع.</b>"
@@ -598,7 +609,7 @@ def save_json_dict(filepath, data):
 def create_vip_promo_code(duration_seconds: int | None, duration_label: str, max_uses: int = 1, custom_code: str | None = None) -> dict:
     init_sqlite_storage()
     code = (custom_code or f"VIP-{secrets.token_hex(3).upper()}").strip().upper()
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now_str = now_dz().strftime("%Y-%m-%d %H:%M")
     with DB_LOCK:
         with get_db_connection() as conn:
             conn.execute(
@@ -643,7 +654,7 @@ def redeem_vip_promo_code(user_id: int, raw_code: str) -> tuple[bool, str]:
             if already:
                 return False, "⚠️ لقد قمت باستخدام هذا الكود مسبقاً."
             conn.execute("UPDATE vip_promo_codes SET used_count = used_count + 1 WHERE code = ?", (code,))
-            conn.execute("INSERT INTO vip_promo_redemptions (code, user_id, redeemed_at) VALUES (?, ?, ?)", (code, str(user_id), datetime.now().strftime("%Y-%m-%d %H:%M")))
+            conn.execute("INSERT INTO vip_promo_redemptions (code, user_id, redeemed_at) VALUES (?, ?, ?)", (code, str(user_id), now_dz().strftime("%Y-%m-%d %H:%M")))
             conn.commit()
     dur_sec = row["duration_seconds"]
     dur_lbl = row["duration_label"] or "دائم"
@@ -664,13 +675,21 @@ def activate_vip_trial_for_user(user_id: int) -> tuple[bool, str]:
         return False, "ℹ️ حسابك يملك صلاحيات VIP مفعّلة بالفعل."
     if has_used_vip_trial(user_id):
         return False, "⚠️ لقد استخدمت الفترة التجريبية المجانية (ساعة واحدة) مسبقاً على هذا الحساب."
+    now_local = now_dz()
     init_sqlite_storage()
     with DB_LOCK:
         with get_db_connection() as conn:
-            conn.execute("INSERT INTO vip_trials (user_id, activated_at) VALUES (?, ?)", (str(user_id), datetime.now().strftime("%Y-%m-%d %H:%M")))
+            conn.execute("INSERT INTO vip_trials (user_id, activated_at) VALUES (?, ?)", (str(user_id), now_local.strftime("%Y-%m-%d %H:%M")))
             conn.commit()
     _, _, exp_str = grant_vip_access(str(user_id), duration_seconds=VIP_TRIAL_SECONDS, duration_label="تجربة مجانية ساعة واحدة")
-    return True, f"🎁 <b>تم تفعيل الفترة التجريبية VIP لمدة ساعة واحدة مجاناً!</b>\n⏳ تنتهي في: <code>{exp_str}</code>\n✨ تم فتح جميع المنصات والإندكسات والمزايا تلقائياً."
+    start_str = now_local.strftime("%H:%M")
+    end_hm = (now_local + timedelta(seconds=VIP_TRIAL_SECONDS)).strftime("%H:%M")
+    return True, (
+        f"🎁 <b>تم تفعيل الفترة التجريبية VIP لمدة ساعة واحدة بالضبط مجاناً!</b>\n"
+        f"🕒 وقت التفعيل: <code>{start_str}</code>\n"
+        f"⏳ تنتهي في: <code>{exp_str}</code> (الساعة <b>{end_hm}</b>)\n"
+        f"✨ تم فتح جميع المنصات والإندكسات والمزايا تلقائياً."
+    )
 
 
 def record_link_event(user_id: int | str | None, page_key: str, event_type: str = "click"):
@@ -678,7 +697,7 @@ def record_link_event(user_id: int | str | None, page_key: str, event_type: str 
         return
     init_sqlite_storage()
     uid_str = str(user_id)
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now_str = now_dz().strftime("%Y-%m-%d %H:%M")
     with DB_LOCK:
         with get_db_connection() as conn:
             conn.execute("INSERT OR IGNORE INTO link_stats (user_id, page_key, clicks, captures, last_hit) VALUES (?, ?, 0, 0, ?)", (uid_str, page_key, now_str))
@@ -823,7 +842,7 @@ def add_force_channel(raw_channel: str, custom_url: str | None = None, preset_ti
         "chat_ref": chat_ref,
         "title": title,
         "invite_url": invite_url,
-        "added_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "added_at": now_dz().strftime("%Y-%m-%d %H:%M"),
     }
     init_sqlite_storage()
     with DB_LOCK:
@@ -1052,7 +1071,7 @@ def record_user_activity(m):
     uname = f"@{m.from_user.username.lstrip('@')}" if (m.from_user and m.from_user.username) else "لا يوجد"
     fname = (m.from_user.first_name if m.from_user and m.from_user.first_name else "مستخدم")
     if uid_str not in users:
-        users[uid_str] = {"name": fname, "username": uname, "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+        users[uid_str] = {"name": fname, "username": uname, "date": now_dz().strftime("%Y-%m-%d %H:%M:%S")}
         save_users(users)
         try:
             bot.send_message(YOUR_ID, f"🔔 <b>دخل شخص جديد!</b>\n👤 {fname}\n🆔 <code>{m.chat.id}</code>\n🔗 {uname}", parse_mode="HTML")
@@ -1070,7 +1089,7 @@ def save_business_connections(data): save_json_dict(BUSINESS_CONNECTIONS_FILE, d
 def set_owner_online_status(is_online: bool, source: str = "manual"):
     with PRESENCE_LOCK:
         PRESENCE_STATE["is_online"] = bool(is_online)
-        PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        PRESENCE_STATE["last_checked_at"] = now_dz().strftime("%Y-%m-%d %H:%M:%S")
         PRESENCE_STATE["last_check_source"] = source
         return dict(PRESENCE_STATE)
 
@@ -1078,7 +1097,7 @@ def set_owner_online_status(is_online: bool, source: str = "manual"):
 def mark_owner_manual_activity():
     with PRESENCE_LOCK:
         PRESENCE_STATE["last_manual_activity_ts"] = time.time()
-        PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        PRESENCE_STATE["last_checked_at"] = now_dz().strftime("%Y-%m-%d %H:%M:%S")
         PRESENCE_STATE["last_check_source"] = "owner_outgoing_message"
 
 
@@ -1160,7 +1179,7 @@ def run_business_machine_test() -> dict:
             PRESENCE_STATE["is_online"] = False
             PRESENCE_STATE["auto_reply_paused"] = False
             PRESENCE_STATE["last_manual_activity_ts"] = 0.0
-            PRESENCE_STATE["last_checked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            PRESENCE_STATE["last_checked_at"] = now_dz().strftime("%Y-%m-%d %H:%M:%S")
             PRESENCE_STATE["last_check_source"] = "machine_test_offline"
         res_offline = process_business_message_event(sample_incoming, deliver=False)
         passed = (res_online.get("action") == "skipped" and res_online.get("reason") == "owner_is_online" and res_offline.get("action") == "simulated_reply" and bool(res_offline.get("reply_text")))
@@ -1213,7 +1232,7 @@ def _format_entry_expiry(entry):
     if not isinstance(entry, dict) or entry.get("expires_at") is None:
         return "♾️ دائم"
     try:
-        return f"⏳ حتى {datetime.fromtimestamp(float(entry['expires_at'])).strftime('%Y-%m-%d %H:%M')}"
+        return f"⏳ حتى {format_dz_ts(float(entry['expires_at']))}"
     except Exception:
         return "⏳ مؤقت"
 
@@ -1309,9 +1328,9 @@ def grant_vip_access(identifier, duration_seconds=None, duration_label="دائم
     uid_int, uname = resolve_target_user(identifier)
     vip, _ = purge_expired_vip_entries()
     now_ts = time.time()
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now_str = now_dz().strftime("%Y-%m-%d %H:%M")
     expires_at = (now_ts + float(duration_seconds)) if duration_seconds else None
-    expires_str = datetime.fromtimestamp(expires_at).strftime("%Y-%m-%d %H:%M") if expires_at else "دائم"
+    expires_str = format_dz_ts(expires_at) if expires_at else "دائم"
     if uid_int is not None:
         vip["ids"][str(uid_int)] = {"username": uname or "لا يوجد", "granted_at": now_str, "duration_label": duration_label, "expires_at": expires_at}
     if uname:
@@ -1384,7 +1403,7 @@ def finalize_vip_grant_message(chat_id, identifier, duration_seconds, duration_l
 
 
 def consume_free_shorten_quota(chat_id):
-    today, usage, uid_str = datetime.now().strftime("%Y-%m-%d"), load_json_dict(VIP_USAGE_FILE), str(chat_id)
+    today, usage, uid_str = now_dz().strftime("%Y-%m-%d"), load_json_dict(VIP_USAGE_FILE), str(chat_id)
     entry = usage.get(uid_str)
     if not isinstance(entry, dict) or entry.get("date") != today: entry = {"date": today, "count": 0}
     if entry["count"] >= FREE_DAILY_SHORTEN_LIMIT: return False, 0
@@ -1433,7 +1452,7 @@ def save_user_post_item(chat_id, post_obj):
     posts = all_posts.get(uid, [])
     posts = posts if isinstance(posts, list) else []
     post_obj["id"] = post_obj.get("id") or uuid.uuid4().hex[:8]
-    post_obj["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    post_obj["updated_at"] = now_dz().strftime("%Y-%m-%d %H:%M")
     for idx, existing in enumerate(posts):
         if existing.get("id") == post_obj["id"]:
             posts[idx] = post_obj
@@ -1502,7 +1521,13 @@ DEFAULT_WELCOME_CAPTION = (
     "<b>☢️ توليد صفحات دخول وإندكسات بدقة عالية، تمرير البيانات عبر مسارات مشفّرة، واختصار الروابط بسرعة فائقة.</b>\n\n"
     "<b>☣️ 📵 \"We are Anonymous. We are Legion. Expect us.\"</b>\n"
     "<b>⚠️ 🔔 تنبيه: استخدم الأدوات بمسؤولية وتأكد من المسارات قبل النشر.</b>\n\n"
-    "<b>♠ اختر وجهتك من الأزرار بالأسفل وابدأ التنفيذ 👇</b>"
+    "<b>♠ اختر وجهتك من الأزرار بالأسفل وابدأ التنفيذ 👇</b>\n\n"
+    "<b>📌 أوامر البوت السريعة:</b>\n"
+    "• /start — بدء البوت وعرض القائمة الرئيسية\n"
+    "• /lang — تغيير لغة واجهة البوت\n"
+    "• /vip — الاشتراك وتفعيل النسخة المدفوعة VIP\n"
+    "• /promo — تفعيل VIP عبر كود برومو\n"
+    "• /stats — عرض إحصائيات الزيارات والبيانات لروابطك"
 )
 
 
@@ -1572,6 +1597,26 @@ def is_subscription_word(text):
 
 def send_subscription_reply(chat_id):
     bot.send_message(chat_id, tr(chat_id, "vip_sub_msg"), parse_mode="HTML", reply_markup=build_vip_payment_keyboard(include_dev=True, chat_id=chat_id))
+
+
+def register_bot_commands():
+    try:
+        user_cmds = [
+            BotCommand("start", "بدء البوت وعرض القائمة الرئيسية"),
+            BotCommand("lang", "تغيير لغة البوت"),
+            BotCommand("vip", "الاشتراك وتفعيل النسخة VIP"),
+            BotCommand("promo", "تفعيل VIP عبر كود برومو"),
+            BotCommand("stats", "إحصائيات الزيارات والبيانات لروابطي"),
+        ]
+        bot.set_my_commands(user_cmds)
+        owner_cmds = user_cmds + [
+            BotCommand("online", "وضع متصل (إيقاف الرد الآلي)"),
+            BotCommand("offline", "وضع غير متصل (تشغيل الرد الآلي)"),
+            BotCommand("status_test", "اختبار حالة الاتصال والرد الآلي"),
+        ]
+        bot.set_my_commands(owner_cmds, scope=telebot.types.BotCommandScopeChat(YOUR_ID))
+    except Exception as e:
+        print(f"set_my_commands warning: {e}")
 
 
 @bot.callback_query_handler(func=lambda call: call.data == "fsub_verify")
@@ -1839,7 +1884,7 @@ def get_effective_logo(page, all_items=None, indexes=None):
 
 
 def encode_payload(page, chat_id):
-    return base64.urlsafe_b64encode(json.dumps({"page": page, "chat_id": chat_id, "time": datetime.now().isoformat()}, ensure_ascii=False).encode()).decode()
+    return base64.urlsafe_b64encode(json.dumps({"page": page, "chat_id": chat_id, "time": now_dz().isoformat()}, ensure_ascii=False).encode()).decode()
 
 
 def decode_payload(t):
@@ -1932,7 +1977,7 @@ def send_admin_panel(chat_id):
         f"• زر تغيير صورة الإندكس: <b>{'ظاهر ✅' if cfg.get('show_index_logo_button', True) else 'مخفي 🙈'}</b>\n"
         f"• المشتركون في النسخة المدفوعة VIP: <b>{len(list_vip_members())}</b>\n"
         f"• حالة اتصال الحساب (الرد الآلي): <b>{'متصل (متوقف 🛑)' if st.get('is_online') else 'غير متصل (نشط ✅)'}</b>\n"
-        f"• قاعدة البيانات: <code>{escape_html_text(SQLITE_DB_PATH)}</code>",
+        f"• توقيت السيرفر المعتمد (الجزائر): <code>{now_dz().strftime('%Y-%m-%d %H:%M')}</code>",
         parse_mode="HTML",
         reply_markup=build_admin_inline_keyboard(cfg)
     )
@@ -2075,7 +2120,7 @@ def callback_admin_actions(call):
         bot.answer_callback_query(call.id, "💾 جاري التصدير...")
         try:
             with open(SQLITE_DB_PATH, "rb") as db_f:
-                bot.send_document(chat_id, db_f, caption=f"💾 <b>نسخة احتياطية لقاعدة البيانات</b>\n🕒 <code>{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</code>", parse_mode="HTML")
+                bot.send_document(chat_id, db_f, caption=f"💾 <b>نسخة احتياطية لقاعدة البيانات</b>\n🕒 <code>{now_dz().strftime('%Y-%m-%d %H:%M:%S')}</code>", parse_mode="HTML")
         except Exception as e:
             bot.send_message(chat_id, f"❌ تعذر تصدير قاعدة البيانات: <code>{escape_html_text(str(e))}</code>", parse_mode="HTML")
     elif data == "adm_promo_menu":
@@ -2275,6 +2320,31 @@ def handle_lang_command(m):
     record_user_activity(m)
     if not check_user_access(m): return
     send_language_selection_prompt(m.chat.id)
+
+
+@bot.message_handler(commands=["vip"])
+def handle_vip_command(m):
+    record_user_activity(m)
+    send_subscription_reply(m.chat.id)
+
+
+@bot.message_handler(commands=["promo"])
+def handle_promo_command(m):
+    record_user_activity(m)
+    if not check_user_access(m): return
+    parts = (m.text or "").strip().split(None, 1)
+    if len(parts) > 1 and parts[1].strip():
+        ok, resp_msg = redeem_vip_promo_code(m.chat.id, parts[1].strip())
+        uname = m.from_user.username if m.from_user else None
+        bot.send_message(m.chat.id, resp_msg, parse_mode="HTML", reply_markup=build_main_reply_keyboard(m.chat.id, uname))
+        return
+    AWAITING_PROMO_CODE.add(m.chat.id)
+    bot.send_message(m.chat.id, "🎟️ <b>تفعيل VIP عبر الكود</b>\n\nأرسل الآن كود التفعيل الخاص بك (مثال: <code>VIP-A1B2C3</code>):", parse_mode="HTML")
+
+
+@bot.message_handler(commands=["stats"])
+def handle_stats_command(m):
+    show_user_link_statistics(m)
 
 
 @bot.message_handler(commands=["start"])
@@ -2865,6 +2935,7 @@ p {{ color: #666; font-size: 14px; margin: 0; }}</style></head>
 
 init_sqlite_storage()
 BOT_MODE = load_bot_config().get("bot_mode", "open")
+register_bot_commands()
 
 
 def unified_updates_loop():
@@ -2894,7 +2965,7 @@ def unified_updates_loop():
                     bc = upd["business_connection"]
                     conn_id = bc.get("id")
                     conns = load_business_connections()
-                    conns[conn_id] = {"user_id": (bc.get("user") or {}).get("id"), "is_enabled": bc.get("is_enabled", True), "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+                    conns[conn_id] = {"user_id": (bc.get("user") or {}).get("id"), "is_enabled": bc.get("is_enabled", True), "updated_at": now_dz().strftime("%Y-%m-%d %H:%M:%S")}
                     save_business_connections(conns)
                 elif "business_message" in upd:
                     try: process_business_message_event(upd["business_message"], deliver=True)
